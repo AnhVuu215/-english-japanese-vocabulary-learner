@@ -18,6 +18,8 @@ export interface Word {
   repetitions: number;    // consecutive correct answers
   nextReviewDate: string; // ISO String or YYYY-MM-DD
   status: "new" | "learning" | "familiar" | "mastered";
+  isFavorite?: boolean;
+  imageUrl?: string;
 }
 
 export interface Deck {
@@ -41,6 +43,37 @@ export interface LearningStats {
   totalReviewsCount: number;
   totalCorrectCount: number;
   history: DailyHistory[];
+}
+
+export interface StudyLog {
+  _id?: string;
+  id?: string;
+  date: string;
+  totalReviews: number;
+  correctReviews: number;
+}
+
+export interface UserSettings {
+  displayName: string;
+  uiLanguage: string;
+  dailyGoal: number;
+  autoPlayAudio: boolean;
+  strictMode: boolean;
+  aiLevel: string;
+  reminderTime: string;
+  streakWarning: boolean;
+  darkMode: boolean;
+  reduceMotion: boolean;
+}
+
+export interface ReviewHistory {
+  _id?: string;
+  id?: string;
+  wordId: string;
+  deckId: string;
+  rating: "again" | "hard" | "good" | "easy";
+  timestamp: string;
+  timeTakenMs: number;
 }
 
 export interface Message {

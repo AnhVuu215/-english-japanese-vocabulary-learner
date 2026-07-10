@@ -12,8 +12,17 @@ import {
   HelpCircle,
   Volume2,
   BookOpen,
-  Info
+  Info,
+  Star,
+  Edit2,
+  Save,
+  X,
+  Download,
+  Upload,
+  Filter,
+  ArrowUpDown
 } from "lucide-react";
+import { useRef } from "react";
 import { motion } from "motion/react";
 
 interface DeckViewProps {
@@ -21,6 +30,7 @@ interface DeckViewProps {
   words: Word[];
   onBack: () => void;
   onAddWord: (wordData: Omit<Word, "id" | "deckId" | "createdAt" | "interval" | "easeFactor" | "repetitions" | "nextReviewDate" | "status" | "language">) => void;
+  onUpdateWord: (wordId: string, updatedData: Partial<Word>) => void;
   onDeleteWord: (wordId: string) => void;
   onStartStudySession: () => void;
   onGenerateMoreAiWords: (subtopic: string) => Promise<void>;
@@ -32,13 +42,19 @@ export default function DeckView({
   words,
   onBack,
   onAddWord,
+  onUpdateWord,
   onDeleteWord,
   onStartStudySession,
   onGenerateMoreAiWords,
   isGeneratingMore
 }: DeckViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterType, setFilterType] = useState<"all" | "favorites" | "due">("all");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "mastery">("newest");
   const [expandedWordId, setExpandedWordId] = useState<string | null>(null);
+  const [editingWordId, setEditingWordId] = useState<string | null>(null);
+  const [editWordForm, setEditWordForm] = useState<Partial<Word>>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
   // Manual word form states
   const [isAddingManual, setIsAddingManual] = useState(false);
@@ -48,6 +64,7 @@ export default function DeckView({
   const [manualPos, setManualPos] = useState("");
   const [manualExample, setManualExample] = useState("");
   const [manualExampleTrans, setManualExampleTrans] = useState("");
+  const [manualImageUrl, setManualImageUrl] = useState("");
 
   // AI generation states specific to this deck
   const [isAddingAi, setIsAddingAi] = useState(false);
@@ -65,10 +82,23 @@ export default function DeckView({
   const dueWords = deckWords.filter(w => w.nextReviewDate <= todayStr);
   const masteredWords = deckWords.filter(w => w.status === "mastered");
 
-  const filteredWords = deckWords.filter(w => 
+  let filteredWords = deckWords.filter(w => 
     w.word.toLowerCase().includes(searchQuery.toLowerCase()) ||
     w.definition.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  
+  if (filterType === "favorites") filteredWords = filteredWords.filter(w => w.isFavorite);
+  if (filterType === "due") filteredWords = filteredWords.filter(w => w.nextReviewDate <= todayStr);
+  
+  filteredWords.sort((a, b) => {
+    if (sortBy === "newest") return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (sortBy === "oldest") return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    if (sortBy === "mastery") {
+      const order = { "mastered": 4, "familiar": 3, "learning": 2, "new": 1 };
+      return order[b.status] - order[a.status];
+    }
+    return 0;
+  });
 
   const handleAddManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,7 +110,8 @@ export default function DeckView({
       definition: manualDef,
       partOfSpeech: manualPos || "Từ vựng",
       sampleSentence: manualExample,
-      sampleSentenceTranslation: manualExampleTrans
+      sampleSentenceTranslation: manualExampleTrans,
+      imageUrl: manualImageUrl
     });
 
     // Reset manual form
@@ -90,6 +121,7 @@ export default function DeckView({
     setManualPos("");
     setManualExample("");
     setManualExampleTrans("");
+    setManualImageUrl("");
     setIsAddingManual(false);
   };
 
@@ -150,6 +182,74 @@ export default function DeckView({
     } finally {
       setExplainingWordId(null);
     }
+  };
+
+  const handleSaveEdit = (wordId: string) => {
+    onUpdateWord(wordId, editWordForm);
+    setEditingWordId(null);
+  };
+
+  const handleExportCSV = () => {
+    const headers = ["Từ vựng", "Phiên âm", "Từ loại", "Nghĩa tiếng Việt", "Câu ví dụ", "Dịch ví dụ"];
+    const csvRows = [headers.join(",")];
+    
+    deckWords.forEach(w => {
+      const row = [
+        `"${w.word.replace(/"/g, '""')}"`,
+        `"${(w.pronunciation || '').replace(/"/g, '""')}"`,
+        `"${(w.partOfSpeech || '').replace(/"/g, '""')}"`,
+        `"${w.definition.replace(/"/g, '""')}"`,
+        `"${(w.sampleSentence || '').replace(/"/g, '""')}"`,
+        `"${(w.sampleSentenceTranslation || '').replace(/"/g, '""')}"`
+      ];
+      csvRows.push(row.join(","));
+    });
+    
+    const csvString = csvRows.join("\n");
+    const blob = new Blob(["\uFEFF" + csvString], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `KotobaFlow_${deck.name}.csv`;
+    link.click();
+  };
+
+  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result as string;
+      const lines = text.split('\n').filter(line => line.trim().length > 0);
+      
+      for (let i = 1; i < lines.length; i++) {
+        const rowStr = lines[i];
+        let cells = [];
+        let inQuotes = false;
+        let currCell = '';
+        for (let c = 0; c < rowStr.length; c++) {
+           if (rowStr[c] === '"' && rowStr[c+1] === '"') { currCell += '"'; c++; }
+           else if (rowStr[c] === '"') { inQuotes = !inQuotes; }
+           else if (rowStr[c] === ',' && !inQuotes) { cells.push(currCell); currCell = ''; }
+           else { currCell += rowStr[c]; }
+        }
+        cells.push(currCell);
+        
+        if (cells[0] && cells[3]) {
+          onAddWord({
+            word: cells[0].trim(),
+            pronunciation: cells[1]?.trim() || "",
+            partOfSpeech: cells[2]?.trim() || "Từ vựng",
+            definition: cells[3].trim(),
+            sampleSentence: cells[4]?.trim() || "",
+            sampleSentenceTranslation: cells[5]?.trim() || ""
+          });
+        }
+      }
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      alert("Đã import thành công danh sách từ vựng!");
+    };
+    reader.readAsText(file);
   };
 
   return (
@@ -235,6 +335,29 @@ export default function DeckView({
           <Sparkles className="h-4 w-4 text-amber-500 fill-amber-300" />
           Bổ sung từ theo chủ đề (AI)
         </button>
+
+        <div className="flex-1"></div>
+        <input 
+          type="file" 
+          accept=".csv" 
+          ref={fileInputRef} 
+          onChange={handleImportCSV} 
+          className="hidden" 
+        />
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          className="px-4 py-2.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-600 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+          title="Nhập danh sách từ CSV"
+        >
+          <Upload className="h-4 w-4" /> Import CSV
+        </button>
+        <button
+          onClick={handleExportCSV}
+          className="px-4 py-2.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-600 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+          title="Xuất danh sách từ ra CSV"
+        >
+          <Download className="h-4 w-4" /> Export CSV
+        </button>
       </div>
 
       {/* Manual Word Add Form */}
@@ -315,6 +438,17 @@ export default function DeckView({
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Link Hình Ảnh (Tùy chọn)</label>
+              <input
+                type="text"
+                placeholder="https://example.com/image.jpg"
+                value={manualImageUrl}
+                onChange={(e) => setManualImageUrl(e.target.value)}
+                className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -407,15 +541,47 @@ export default function DeckView({
             Danh sách từ vựng ({deckWords.length})
           </h3>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Tìm kiếm từ vựng hoặc nghĩa..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 border border-indigo-100 bg-white text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 rounded-full text-xs shadow-2xs"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-none sm:w-64">
+              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Tìm kiếm từ vựng..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-indigo-100 bg-white text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 rounded-full text-xs shadow-2xs"
+              />
+            </div>
+            
+            <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-full p-1 shadow-2xs">
+              <div className="flex items-center text-slate-500 pl-2">
+                <Filter className="h-3.5 w-3.5" />
+              </div>
+              <select
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value as any)}
+                className="bg-transparent text-xs font-bold text-slate-700 py-1.5 pr-6 outline-hidden cursor-pointer"
+              >
+                <option value="all">Tất cả</option>
+                <option value="favorites">Yêu thích</option>
+                <option value="due">Cần ôn tập</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-full p-1 shadow-2xs">
+              <div className="flex items-center text-slate-500 pl-2">
+                <ArrowUpDown className="h-3.5 w-3.5" />
+              </div>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="bg-transparent text-xs font-bold text-slate-700 py-1.5 pr-6 outline-hidden cursor-pointer"
+              >
+                <option value="newest">Mới nhất</option>
+                <option value="oldest">Cũ nhất</option>
+                <option value="mastery">Mức độ nhớ</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -433,6 +599,96 @@ export default function DeckView({
             {filteredWords.map((word) => {
               const isExpanded = expandedWordId === word.id;
               const hasExplanation = !!wordExplanation[word.id];
+              const isEditing = editingWordId === word.id;
+
+              if (isEditing) {
+                return (
+                  <div key={word.id} className="bg-white rounded-3xl border border-indigo-200 shadow-md p-6 space-y-4">
+                    <h4 className="font-black text-indigo-600 flex items-center gap-2 uppercase tracking-wider text-sm mb-4">
+                      <Edit2 className="h-4.5 w-4.5" /> Chỉnh sửa thẻ từ
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ vựng *</label>
+                        <input
+                          type="text"
+                          value={editWordForm.word || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, word: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Nghĩa tiếng Việt *</label>
+                        <input
+                          type="text"
+                          value={editWordForm.definition || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, definition: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Phát âm</label>
+                        <input
+                          type="text"
+                          value={editWordForm.pronunciation || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, pronunciation: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ loại</label>
+                        <input
+                          type="text"
+                          value={editWordForm.partOfSpeech || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, partOfSpeech: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="space-y-1 md:col-span-2">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Câu ví dụ</label>
+                        <input
+                          type="text"
+                          value={editWordForm.sampleSentence || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, sampleSentence: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="space-y-1 md:col-span-2">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Dịch ví dụ</label>
+                        <input
+                          type="text"
+                          value={editWordForm.sampleSentenceTranslation || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, sampleSentenceTranslation: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="space-y-1 md:col-span-2">
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Link Hình Ảnh</label>
+                        <input
+                          type="text"
+                          value={editWordForm.imageUrl || ""}
+                          onChange={(e) => setEditWordForm({...editWordForm, imageUrl: e.target.value})}
+                          className="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 mt-4">
+                      <button
+                        onClick={() => setEditingWordId(null)}
+                        className="px-4 py-2 border border-slate-200 rounded-full text-xs font-black text-slate-500 hover:bg-slate-100 uppercase tracking-wider"
+                      >
+                        <X className="h-4 w-4 inline mr-1" /> Hủy
+                      </button>
+                      <button
+                        onClick={() => handleSaveEdit(word.id)}
+                        className="px-5 py-2 bg-indigo-600 text-white rounded-full text-xs font-black hover:bg-indigo-700 uppercase tracking-wider"
+                      >
+                        <Save className="h-4 w-4 inline mr-1" /> Lưu thay đổi
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div
@@ -445,16 +701,28 @@ export default function DeckView({
                     className="p-5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/20 transition-colors"
                   >
                     <div className="flex items-center space-x-3">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSpeak(word.word);
-                        }}
-                        className="p-2.5 bg-slate-50 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 rounded-xl transition-all cursor-pointer shadow-2xs"
-                        title="Nghe phát âm"
-                      >
-                        <Volume2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSpeak(word.word);
+                          }}
+                          className="p-2.5 bg-slate-50 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 rounded-xl transition-all cursor-pointer shadow-2xs"
+                          title="Nghe phát âm"
+                        >
+                          <Volume2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateWord(word.id, { isFavorite: !word.isFavorite });
+                          }}
+                          className={`p-2.5 rounded-xl transition-all cursor-pointer shadow-2xs ${word.isFavorite ? 'bg-rose-50 text-rose-500 hover:bg-rose-100' : 'bg-slate-50 text-slate-400 hover:text-rose-400 hover:bg-slate-100'}`}
+                          title="Đánh dấu yêu thích"
+                        >
+                          <Star className={`h-4 w-4 ${word.isFavorite ? 'fill-rose-500' : ''}`} />
+                        </button>
+                      </div>
                       <div className="space-y-0.5">
                         <div className="flex items-baseline space-x-2">
                           <h4 className="font-black text-slate-800 text-base">{word.word}</h4>
@@ -561,7 +829,18 @@ export default function DeckView({
                       </div>
 
                       {/* Action items */}
-                      <div className="pt-2 flex justify-end">
+                      <div className="pt-2 flex justify-end gap-2">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditWordForm(word);
+                            setEditingWordId(word.id);
+                          }}
+                          className="px-4 py-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                          Sửa từ
+                        </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -572,7 +851,7 @@ export default function DeckView({
                           className="px-4 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Xóa từ này
+                          Xóa từ
                         </button>
                       </div>
 

@@ -1,30 +1,48 @@
 import { Word } from "./types";
 
 export function calculateSrs(
-  rating: "fail" | "hard" | "easy",
+  rating: "again" | "hard" | "good" | "easy",
   currentReps: number,
   currentEf: number,
   currentInterval: number
 ) {
-  let nextReps = 0;
+  let nextReps = currentReps;
   let nextEf = currentEf;
-  let nextInterval = 1;
+  let nextInterval = currentInterval;
 
-  if (rating === "fail") {
+  // Rating mapping based on SM-2:
+  // 0: "again" (complete blackout) -> reset
+  // 1: "hard" (incorrect but remembered upon seeing answer) -> not exactly SM2, but we treat it as hard/fail
+  // Actually, standard 4 buttons: Again (fail), Hard, Good, Easy
+  
+  if (rating === "again") {
     nextReps = 0;
     nextInterval = 1;
-    // Decrease ease factor if forgot
     nextEf = Math.max(1.3, currentEf - 0.2);
   } else {
     nextReps = currentReps + 1;
+    
+    // Calculate EF
     if (rating === "hard") {
-      // Remembered with effort
-      nextInterval = currentReps === 0 ? 1 : currentReps === 1 ? 3 : Math.ceil(currentInterval * currentEf * 0.8);
-      nextEf = Math.max(1.3, currentEf - 0.1);
+      nextEf = Math.max(1.3, currentEf - 0.15);
+    } else if (rating === "easy") {
+      nextEf = currentEf + 0.15;
+    }
+    
+    // Calculate Interval
+    if (currentReps === 0) {
+      nextInterval = 1;
+    } else if (currentReps === 1) {
+      nextInterval = 6;
     } else {
-      // Easy - remembered instantly
-      nextInterval = currentReps === 0 ? 1 : currentReps === 1 ? 5 : Math.ceil(currentInterval * currentEf * 1.3);
-      nextEf = Math.min(3.0, currentEf + 0.15);
+      nextInterval = Math.round(currentInterval * currentEf);
+    }
+
+    // Apply modifiers based on rating
+    if (rating === "hard") {
+      nextInterval = Math.max(1, Math.round(currentInterval * 1.2)); // Small bump
+    } else if (rating === "easy") {
+      nextInterval = Math.round(nextInterval * 1.3); // Easy bonus
     }
   }
 

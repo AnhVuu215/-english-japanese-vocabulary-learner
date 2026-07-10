@@ -1,669 +1,203 @@
-import React, { useState } from "react";
-import { Deck, Word, LearningStats } from "../types";
-import { 
-  GraduationCap, 
-  Sparkles, 
-  Plus, 
-  Search, 
-  Brain, 
-  Flame, 
-  CheckCircle, 
-  Calendar, 
-  Trash2, 
-  ChevronRight, 
-  BookMarked,
-  Award,
-  BookOpen
-} from "lucide-react";
-import { motion } from "motion/react";
+import React from "react";
+import { ArrowRight, Trophy, Plus } from "lucide-react";
+import { Deck, Word, LearningStats, UserSettings, StudyLog } from "../types";
 
 interface DashboardProps {
   decks: Deck[];
   words: Word[];
   stats: LearningStats;
-  onCreateDeck: (name: string, description: string, language: "english" | "japanese") => void;
-  onGenerateAiDeck: (topic: string, language: "english" | "japanese", level: string) => Promise<void>;
-  onDeleteDeck: (id: string) => void;
-  onSelectDeck: (id: string) => void;
-  onStartAllDueSession: () => void;
-  isGeneratingDeck: boolean;
+  settings: UserSettings;
+  studyLogs: StudyLog[];
+  onCreateDeck: () => void;
+  onSelectDeck: (deckId: string) => void;
+  onStartStudy: (deckId: string) => void;
 }
 
-export default function Dashboard({
-  decks,
-  words,
-  stats,
-  onCreateDeck,
-  onGenerateAiDeck,
-  onDeleteDeck,
-  onSelectDeck,
-  onStartAllDueSession,
-  isGeneratingDeck
-}: DashboardProps) {
-  const [activeTab, setActiveTab] = useState<"decks" | "ai-gen" | "stats">("decks");
-  const [langFilter, setLangFilter] = useState<"all" | "english" | "japanese">("all");
-  const [searchQuery, setSearchQuery] = useState("");
+export default function Dashboard({ decks, words, stats, settings, studyLogs, onCreateDeck, onSelectDeck, onStartStudy }: DashboardProps) {
+  const today = new Date().toISOString().split("T")[0];
+  const todayLog = studyLogs.find(l => l.date === today);
+  const dailyProgress = todayLog ? todayLog.totalReviews : 0;
+  const dailyGoal = settings.dailyGoal;
   
-  // Custom manual deck states
-  const [newDeckName, setNewDeckName] = useState("");
-  const [newDeckDesc, setNewDeckDesc] = useState("");
-  const [newDeckLang, setNewDeckLang] = useState<"english" | "japanese">("english");
-  const [isCreatingManual, setIsCreatingManual] = useState(false);
+  // Calculate Streak
+  let calculatedStreak = 0;
+  const todayDate = new Date();
+  todayDate.setHours(0, 0, 0, 0);
+  let currentCheckDate = new Date(todayDate);
+  
+  const studiedToday = studyLogs.some(l => l.date === today && l.totalReviews > 0);
+  if (!studiedToday) {
+    currentCheckDate.setDate(currentCheckDate.getDate() - 1);
+  }
 
-  // AI deck generator states
-  const [aiTopic, setAiTopic] = useState("");
-  const [aiLang, setAiLang] = useState<"english" | "japanese">("english");
-  const [aiLevel, setAiLevel] = useState("Beginner");
-  const [aiError, setAiError] = useState("");
-
-  const todayStr = new Date().toISOString().split("T")[0];
-
-  // Helper stats calculations
-  const dueWords = words.filter(w => w.nextReviewDate <= todayStr);
-  const masteredCount = words.filter(w => w.status === "mastered").length;
-  const learningCount = words.filter(w => w.status === "learning").length;
-  const familiarCount = words.filter(w => w.status === "familiar").length;
-  const newCount = words.filter(w => w.status === "new").length;
-
-  const filteredDecks = decks.filter(deck => {
-    const matchesLang = langFilter === "all" || deck.language === langFilter;
-    const matchesSearch = deck.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          deck.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesLang && matchesSearch;
-  });
-
-  const handleCreateManualDeck = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newDeckName.trim()) return;
-    onCreateDeck(newDeckName, newDeckDesc, newDeckLang);
-    setNewDeckName("");
-    setNewDeckDesc("");
-    setIsCreatingManual(false);
-  };
-
-  const handleGenerateAiDeckSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!aiTopic.trim()) return;
-    setAiError("");
-    try {
-      await onGenerateAiDeck(aiTopic, aiLang, aiLevel);
-      setAiTopic("");
-      setActiveTab("decks");
-    } catch (err: any) {
-      setAiError(err.message || "Không thể tạo bộ từ. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại.");
+  while (true) {
+    const dateStr = currentCheckDate.toISOString().split('T')[0];
+    if (studyLogs.some(l => l.date === dateStr && l.totalReviews > 0)) {
+      calculatedStreak++;
+      currentCheckDate.setDate(currentCheckDate.getDate() - 1);
+    } else {
+      break;
     }
+  }
+
+  const streak = calculatedStreak;
+
+  const renderDeckCard = (deck: Deck) => {
+    const deckWords = words.filter(w => w.deckId === deck.id);
+    const mastered = deckWords.filter(w => w.status === "mastered").length;
+    const total = deckWords.length;
+    const percent = total === 0 ? 0 : Math.round((mastered / total) * 100);
+    
+    // Generate a placeholder image based on deck name
+    const seed = encodeURIComponent(deck.name);
+    const imageUrl = `https://images.unsplash.com/photo-1517842645767-c639042777db?w=400&q=80&grayscale`; // Static grayscale placeholder
+
+    return (
+      <div 
+        key={deck.id} 
+        onClick={() => onSelectDeck(deck.id)}
+        className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden cursor-pointer hover:shadow-md transition-all flex flex-col group"
+      >
+        <div className="h-32 w-full bg-slate-200 relative overflow-hidden">
+          <img src={`https://source.unsplash.com/400x300/?abstract,texture&sig=${seed}`} alt={deck.name} className="w-full h-full object-cover grayscale opacity-90 group-hover:scale-105 transition-transform duration-500" onError={(e) => { e.currentTarget.src = imageUrl; }} />
+          <div className="absolute bottom-2 left-2 px-2 py-0.5 bg-black/40 backdrop-blur-md rounded text-[10px] font-bold text-white uppercase tracking-wider">
+            {deck.language === "english" ? "English" : "Japanese"}
+          </div>
+        </div>
+        <div className="p-5 flex-1 flex flex-col">
+          <h3 className="text-base font-bold text-slate-900 mb-1 leading-tight">{deck.name}</h3>
+          <p className="text-xs text-slate-500 font-medium mb-4 flex-1">
+            {mastered} / {total} words mastered <span className="text-emerald-600 font-bold ml-1">{percent}%</span>
+          </p>
+          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+            <div className="bg-emerald-600 h-full rounded-full" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-20">
       
-      {/* Upper Quick Stats & Hero */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* Streak & Active Status */}
-        <div id="stat-streak-card" className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100/60 flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest block">Chuỗi Học Tập</span>
-            <div className="flex items-baseline space-x-1.5">
-              <span className="text-4xl font-black text-slate-900">{stats.streak}</span>
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Ngày Liên Tiếp</span>
-            </div>
-            <p className="text-xs text-indigo-600 font-black">Học mỗi ngày để tích luỹ kiến thức!</p>
-          </div>
-          <div className="h-14 w-14 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-orange-500">
-            <Flame className="h-8 w-8 fill-orange-400" />
+      {/* Header Section */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">Welcome back, {settings.displayName}! 👋</h1>
+          <p className="text-sm text-slate-500 font-medium mt-1">Ready to expand your vocabulary today?</p>
+        </div>
+        <div className="bg-emerald-300 text-emerald-950 px-5 py-2.5 rounded-full flex items-center gap-2 shadow-sm shrink-0">
+          <Trophy className="h-4 w-4" />
+          <div className="flex flex-col">
+            <span className="text-[10px] font-bold uppercase tracking-wider leading-none">Global Rank:</span>
+            <span className="text-sm font-black leading-none mt-0.5">#422</span>
           </div>
         </div>
-
-        {/* Due cards card */}
-        <div id="stat-due-card" className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100/60 flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest block">Cần Ôn Tập</span>
-            <div className="flex items-baseline space-x-1.5">
-              <span className="text-4xl font-black text-slate-900">{dueWords.length}</span>
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Thẻ Từ</span>
-            </div>
-            {dueWords.length > 0 ? (
-              <button 
-                onClick={onStartAllDueSession}
-                className="text-xs text-indigo-600 hover:text-indigo-700 font-black uppercase tracking-wider flex items-center gap-0.5 cursor-pointer transition-colors"
-              >
-                Ôn Ngay Bây Giờ <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            ) : (
-              <p className="text-xs text-emerald-600 font-black uppercase tracking-wider">Đã hoàn thành xuất sắc!</p>
-            )}
-          </div>
-          <div className={`h-14 w-14 rounded-2xl border flex items-center justify-center transition-colors ${dueWords.length > 0 ? 'bg-indigo-50 border-indigo-100 text-indigo-500' : 'bg-emerald-50 border-emerald-100 text-emerald-500'}`}>
-            <Brain className="h-8 w-8" />
-          </div>
-        </div>
-
-        {/* Word count status */}
-        <div id="stat-words-card" className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100/60 flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest block">Tổng Từ Vựng</span>
-            <div className="flex items-baseline space-x-1.5">
-              <span className="text-4xl font-black text-slate-900">{words.length}</span>
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Từ Đã Lưu</span>
-            </div>
-            <p className="text-xs text-slate-500 font-bold">
-              Thuộc: <span className="text-emerald-500 font-black">{masteredCount}</span> | Đang học: <span className="text-indigo-500 font-black">{learningCount + familiarCount}</span>
-            </p>
-          </div>
-          <div className="h-14 w-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-500">
-            <GraduationCap className="h-8 w-8" />
-          </div>
-        </div>
-
       </div>
 
-      {/* Spaced Repetition Lobby Quick Action */}
-      {dueWords.length > 0 && (
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-indigo-600 rounded-[32px] p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl shadow-indigo-100"
-        >
-          <div className="space-y-2 text-center md:text-left">
-            <h3 className="text-2xl font-black tracking-tight flex items-center justify-center md:justify-start gap-2">
-              <Sparkles className="h-6 w-6 text-amber-300 fill-amber-300 animate-spin-slow" />
-              Đã đến lịch ôn tập định kỳ!
-            </h3>
-            <p className="text-indigo-100 text-sm max-w-xl font-medium">
-              Bạn có <span className="font-black text-white bg-indigo-500/60 px-2 py-1 rounded-lg text-base">{dueWords.length}</span> từ vựng cần được lặp lại ngắt quãng hôm nay để chuyển vào trí nhớ dài hạn.
+      {/* Stats Row */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        {/* Daily Progress */}
+        <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 flex flex-col items-center justify-center text-center">
+          <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6">Daily Progress</h3>
+          <div className="relative w-32 h-32 flex items-center justify-center mb-6">
+            <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="40" className="stroke-slate-100" strokeWidth="12" fill="none" />
+              <circle 
+                cx="50" cy="50" r="40" 
+                className="stroke-indigo-600" 
+                strokeWidth="12" 
+                fill="none" 
+                strokeDasharray="251.2" 
+                strokeDashoffset={251.2 - (251.2 * dailyProgress) / dailyGoal}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-3xl font-black text-indigo-600">{dailyProgress}</span>
+              <span className="text-[10px] font-bold text-slate-400">/ {dailyGoal} words</span>
+            </div>
+          </div>
+          <p className="text-xs font-bold text-slate-600">
+            {dailyGoal - dailyProgress} more to hit your goal!
+          </p>
+        </div>
+
+        {/* Daily Streak */}
+        <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 flex flex-col justify-between relative overflow-hidden">
+          <div className="absolute -bottom-8 -right-8 opacity-5">
+            <svg viewBox="0 0 24 24" fill="currentColor" className="w-48 h-48"><path d="M17.66 11.2C17.66 17.4 13.06 21 8 21C2.94 21 0.44 16.5 0.44 13.2C0.44 9 5.34 5.9 8 0C7.2 4.1 11.76 6 12.66 9.7C13.26 12 11.66 14.1 9.76 15C10.76 15.3 12.16 15.1 13.06 14.2C14.06 13.2 14.16 11.8 14.16 11.8C15.86 13.2 17.66 15.9 17.66 11.2Z" /></svg>
+          </div>
+          
+          <div className="text-center mt-2">
+            <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6">Daily Streak</h3>
+            <div className="flex items-baseline justify-center gap-1 mb-10">
+              <span className="text-5xl font-black text-slate-800 tracking-tighter">{streak}</span>
+              <span className="text-base font-bold text-slate-500">days</span>
+            </div>
+          </div>
+          
+          <div className="flex justify-center gap-2 z-10">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white shadow-sm">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+              </div>
+            ))}
+            <div className="w-8 h-8 rounded-full bg-emerald-300 flex items-center justify-center text-emerald-900 font-black text-xs shadow-sm">
+              T
+            </div>
+            <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 font-black text-xs border border-slate-200">
+              F
+            </div>
+          </div>
+        </div>
+
+        {/* Ready to Focus */}
+        <div className="bg-indigo-600 rounded-3xl p-8 shadow-md flex flex-col justify-between text-white relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-8 opacity-10">
+            <svg className="w-32 h-32" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+          </div>
+          <div className="z-10">
+            <h3 className="text-xl font-black mb-3">Ready to Focus?</h3>
+            <p className="text-indigo-100 text-sm font-medium leading-relaxed max-w-[90%]">
+              Your personalized study session is waiting with 12 reviews and 5 new words.
             </p>
           </div>
           <button 
-            onClick={onStartAllDueSession}
-            className="w-full md:w-auto px-8 py-4 bg-white text-indigo-600 font-black uppercase tracking-wider rounded-2xl shadow-lg shadow-indigo-800/20 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            onClick={() => onStartStudy(decks[0]?.id || "")}
+            className="w-full mt-6 bg-white hover:bg-slate-50 text-indigo-600 py-3.5 rounded-xl font-black flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm z-10"
           >
-            <Brain className="h-5 w-5" />
-            ÔN TẬP NGAY ({dueWords.length})
+            Start Daily Session
+            <ArrowRight className="w-4 h-4" />
           </button>
-        </motion.div>
-      )}
+        </div>
 
-      {/* Tabs Navigation */}
-      <div className="flex bg-white/70 p-1 rounded-full shadow-xs border border-indigo-100/20 max-w-xl">
-        <button
-          onClick={() => setActiveTab("decks")}
-          className={`flex-1 py-3 px-4 font-black text-xs uppercase tracking-wider rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            activeTab === "decks"
-              ? "bg-indigo-600 text-white shadow-xs"
-              : "text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <BookMarked className="h-4 w-4" />
-          Sổ từ ({decks.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("ai-gen")}
-          className={`flex-1 py-3 px-4 font-black text-xs uppercase tracking-wider rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            activeTab === "ai-gen"
-              ? "bg-indigo-600 text-white shadow-xs"
-              : "text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Sparkles className="h-4 w-4 text-amber-400 fill-amber-400" />
-          Tạo bằng AI
-        </button>
-        <button
-          onClick={() => setActiveTab("stats")}
-          className={`flex-1 py-3 px-4 font-black text-xs uppercase tracking-wider rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            activeTab === "stats"
-              ? "bg-indigo-600 text-white shadow-xs"
-              : "text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Award className="h-4 w-4" />
-          Lịch ôn tập
-        </button>
       </div>
 
-      {/* MAIN TAB CONTENT */}
-      {activeTab === "decks" && (
-        <div className="space-y-6">
+      {/* Recently Studied */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-black text-slate-800">Recently Studied</h2>
+          <button className="text-sm font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
+            View All Decks <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+          {decks.slice(0, 3).map(renderDeckCard)}
           
-          {/* Filters and Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            
-            {/* Search and Language Filter */}
-            <div className="flex flex-wrap items-center gap-3 flex-1 max-w-2xl">
-              <div className="relative flex-1 min-w-[200px]">
-                <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Tìm kiếm sổ từ..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 border border-indigo-100 bg-white text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 rounded-full text-sm shadow-2xs"
-                />
-              </div>
-              <div className="flex bg-white p-1 rounded-full border border-indigo-100 shadow-2xs">
-                <button
-                  onClick={() => setLangFilter("all")}
-                  className={`px-4 py-1.5 text-xs font-black uppercase tracking-wider rounded-full transition-colors cursor-pointer ${
-                    langFilter === "all" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  Tất cả
-                </button>
-                <button
-                  onClick={() => setLangFilter("english")}
-                  className={`px-4 py-1.5 text-xs font-black uppercase tracking-wider rounded-full transition-colors cursor-pointer ${
-                    langFilter === "english" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  Tiếng Anh
-                </button>
-                <button
-                  onClick={() => setLangFilter("japanese")}
-                  className={`px-4 py-1.5 text-xs font-black uppercase tracking-wider rounded-full transition-colors cursor-pointer ${
-                    langFilter === "japanese" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  Tiếng Nhật
-                </button>
-              </div>
+          <div 
+            onClick={onCreateDeck}
+            className="border-2 border-dashed border-slate-200 hover:border-indigo-300 rounded-2xl flex flex-col items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-indigo-50/50 transition-all cursor-pointer min-h-[220px]"
+          >
+            <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mb-4">
+              <Plus className="w-6 h-6 text-slate-400" />
             </div>
-
-            {/* Create manual deck trigger */}
-            <button
-              onClick={() => setIsCreatingManual(!isCreatingManual)}
-              className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-            >
-              <Plus className="h-4 w-4" />
-              Sổ từ mới (Thủ công)
-            </button>
+            <span className="text-sm font-bold">Create New Deck</span>
           </div>
-
-          {/* Manual creation form container */}
-          {isCreatingManual && (
-            <motion.div 
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              className="bg-white rounded-[32px] p-8 shadow-md border border-indigo-50 space-y-4 max-w-xl"
-            >
-              <h4 className="font-black text-slate-800 flex items-center gap-2 text-base uppercase tracking-wider">
-                <BookOpen className="h-5 w-5 text-indigo-600" />
-                Tạo sổ từ mới thủ công
-              </h4>
-              <form onSubmit={handleCreateManualDeck} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Tên sổ từ *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ví dụ: Từ vựng Du lịch"
-                      value={newDeckName}
-                      onChange={(e) => setNewDeckName(e.target.value)}
-                      className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Ngôn ngữ học *</label>
-                    <select
-                      value={newDeckLang}
-                      onChange={(e) => setNewDeckLang(e.target.value as "english" | "japanese")}
-                      className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
-                    >
-                      <option value="english">🇺🇸 Tiếng Anh (English)</option>
-                      <option value="japanese">🇯🇵 Tiếng Nhật (Japanese)</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Mô tả chi tiết</label>
-                  <textarea
-                    placeholder="Ghi chú về mục đích học của sổ từ này..."
-                    value={newDeckDesc}
-                    onChange={(e) => setNewDeckDesc(e.target.value)}
-                    className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm h-16 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsCreatingManual(false)}
-                    className="px-4 py-2 border border-slate-200 rounded-full text-xs font-black text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer uppercase tracking-wider"
-                  >
-                    Hủy bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 bg-indigo-600 text-white rounded-full text-xs font-black hover:bg-indigo-700 transition-colors cursor-pointer uppercase tracking-wider shadow-sm"
-                  >
-                    Tạo Sổ từ
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          )}
-
-          {/* Decks Grid */}
-          {filteredDecks.length === 0 ? (
-            <div className="text-center py-16 bg-white rounded-[32px] p-8 border border-dashed border-indigo-150 max-w-xl mx-auto space-y-4">
-              <BookMarked className="h-12 w-12 text-slate-300 mx-auto" />
-              <div className="space-y-1">
-                <h4 className="font-black text-slate-800 uppercase tracking-wider">Chưa tìm thấy sổ từ nào</h4>
-                <p className="text-xs text-slate-400 px-6">Hãy thử thay đổi bộ lọc tìm kiếm hoặc tạo ngay sổ từ mới thủ công hoặc tự động bằng trí tuệ nhân tạo AI!</p>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredDecks.map((deck) => {
-                const deckWords = words.filter(w => w.deckId === deck.id);
-                const deckDue = deckWords.filter(w => w.nextReviewDate <= todayStr);
-                const isJp = deck.language === "japanese";
-
-                return (
-                  <motion.div
-                    key={deck.id}
-                    whileHover={{ y: -6, boxShadow: "0 20px 25px -5px rgba(79, 70, 229, 0.08)" }}
-                    className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100 flex flex-col justify-between group cursor-pointer relative"
-                    onClick={() => onSelectDeck(deck.id)}
-                  >
-                    <div>
-                      {/* Language indicator & Delete */}
-                      <div className="flex items-center justify-between mb-4">
-                        <span className={`px-3 py-1 rounded-xl text-[10px] font-black tracking-widest uppercase ${
-                          isJp ? "bg-rose-50 text-rose-500 border border-rose-100" : "bg-indigo-50 text-indigo-600 border border-indigo-100"
-                        }`}>
-                          {isJp ? "🇯🇵 JP - TIẾNG NHẬT" : "🇺🇸 EN - TIẾNG ANH"}
-                        </span>
-                        
-                        {deck.isCustom && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (confirm(`Bạn chắc chắn muốn xóa sổ từ "${deck.name}" cùng tất cả từ vựng bên trong?`)) {
-                                onDeleteDeck(deck.id);
-                              }
-                            }}
-                            className="text-slate-300 hover:text-rose-500 p-1.5 rounded-xl hover:bg-rose-50 transition-colors cursor-pointer"
-                            title="Xóa sổ từ"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Info */}
-                      <div className="space-y-1.5">
-                        <h4 className="text-lg font-black text-slate-800 group-hover:text-indigo-600 transition-colors leading-snug">
-                          {deck.name}
-                        </h4>
-                        <p className="text-xs text-slate-400 font-medium line-clamp-2 min-h-8 leading-relaxed">
-                          {deck.description || "Chưa có mô tả chi tiết."}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Word counts & play */}
-                    <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                      <div className="text-[11px] text-slate-500 space-y-1">
-                        <p className="font-bold text-slate-600">Số từ vựng: <span className="font-black text-indigo-600">{deckWords.length} từ</span></p>
-                        {deckDue.length > 0 ? (
-                          <p className="text-orange-500 font-black uppercase tracking-wider flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse"></span>
-                            Chờ ôn: {deckDue.length}
-                          </p>
-                        ) : (
-                          <p className="text-emerald-500 font-black uppercase tracking-wider flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                            Đã hoàn thành
-                          </p>
-                        )}
-                      </div>
-                      
-                      <div className="h-10 w-10 rounded-2xl bg-slate-900 group-hover:bg-indigo-600 text-white flex items-center justify-center transition-all shadow-md group-hover:shadow-indigo-200">
-                        <ChevronRight className="h-5 w-5" />
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-          )}
-
         </div>
-      )}
-
-      {/* AI DECK GENERATOR TAB */}
-      {activeTab === "ai-gen" && (
-        <div className="bg-white rounded-[32px] border border-slate-100 shadow-xl p-8 sm:p-10 max-w-2xl mx-auto space-y-6">
-          <div className="text-center max-w-md mx-auto space-y-3">
-            <div className="h-14 w-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto shadow-sm">
-              <Sparkles className="h-7 w-7 fill-indigo-200" />
-            </div>
-            <h3 className="text-2xl font-black text-slate-800 tracking-tight">Tạo Sổ Từ Thông Minh Bằng AI</h3>
-            <p className="text-xs text-slate-400 leading-relaxed uppercase tracking-wider font-bold">Powered by Gemini 3.5</p>
-            <p className="text-xs text-slate-500 leading-relaxed">Nhập bất kỳ chủ đề mong muốn bằng tiếng Việt (ví dụ: du lịch, công sở, đồ ăn, phim ảnh). AI sẽ tự động nghiên cứu và biên soạn 10 thẻ từ chuẩn xác kèm câu ví dụ!</p>
-          </div>
-
-          <form onSubmit={handleGenerateAiDeckSubmit} className="space-y-5 pt-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-black text-slate-600 uppercase tracking-widest">Chủ đề mong muốn *</label>
-              <input
-                type="text"
-                required
-                disabled={isGeneratingDeck}
-                placeholder="Ví dụ: Giao tiếp tại sân bay, Lập trình CNTT, Anime đời thường..."
-                value={aiTopic}
-                onChange={(e) => setAiTopic(e.target.value)}
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl bg-white text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-black text-slate-600 uppercase tracking-widest">Ngôn ngữ cần học *</label>
-                <select
-                  disabled={isGeneratingDeck}
-                  value={aiLang}
-                  onChange={(e) => setAiLang(e.target.value as "english" | "japanese")}
-                  className="w-full px-4 py-3 border border-slate-200 rounded-xl bg-white text-slate-800 text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="english">🇺🇸 Tiếng Anh (English)</option>
-                  <option value="japanese">🇯🇵 Tiếng Nhật (Japanese)</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-black text-slate-600 uppercase tracking-widest">Trình độ tương ứng *</label>
-                <select
-                  disabled={isGeneratingDeck}
-                  value={aiLevel}
-                  onChange={(e) => setAiLevel(e.target.value)}
-                  className="w-full px-4 py-3 border border-slate-200 rounded-xl bg-white text-slate-800 text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="Beginner">Cơ bản (Beginner / N5 - N4)</option>
-                  <option value="Intermediate">Trung cấp (Intermediate / N3)</option>
-                  <option value="Advanced">Cao cấp (Advanced / N2 - N1)</option>
-                </select>
-              </div>
-            </div>
-
-            {aiError && (
-              <p className="text-xs text-rose-500 font-bold bg-rose-50 p-3.5 rounded-2xl border border-rose-100">{aiError}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={isGeneratingDeck || !aiTopic.trim()}
-              className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-black uppercase tracking-widest transition-all shadow-md hover:shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {isGeneratingDeck ? (
-                <div className="flex items-center justify-center gap-2">
-                  <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>AI Đang biên soạn từ vựng (khoảng 10-15s)...</span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center gap-2">
-                  <Sparkles className="h-4 w-4 fill-white" />
-                  <span>Kích hoạt AI tạo sổ từ ngay</span>
-                </div>
-              )}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* STATS & SRS PROGRESS TAB */}
-      {activeTab === "stats" && (
-        <div className="space-y-8">
-          
-          {/* Card status distributions */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            
-            <div className="bg-white border border-slate-100 shadow-2xs rounded-3xl p-5 text-center">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">MỚI (NEW)</span>
-              <p className="text-3xl font-black text-slate-800 mt-1">{newCount}</p>
-              <div className="h-1.5 w-10 bg-slate-200 rounded-full mx-auto mt-3" />
-            </div>
-
-            <div className="bg-white border border-indigo-50 shadow-2xs rounded-3xl p-5 text-center">
-              <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block">ĐANG HỌC</span>
-              <p className="text-3xl font-black text-indigo-600 mt-1">{learningCount}</p>
-              <div className="h-1.5 w-10 bg-indigo-500 rounded-full mx-auto mt-3" />
-            </div>
-
-            <div className="bg-white border border-violet-50 shadow-2xs rounded-3xl p-5 text-center">
-              <span className="text-[10px] font-black text-violet-400 uppercase tracking-widest block font-sans">QUEN THUỘC</span>
-              <p className="text-3xl font-black text-violet-600 mt-1">{familiarCount}</p>
-              <div className="h-1.5 w-10 bg-violet-500 rounded-full mx-auto mt-3" />
-            </div>
-
-            <div className="bg-white border border-emerald-50 shadow-2xs rounded-3xl p-5 text-center">
-              <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest block">ĐÃ THUỘC</span>
-              <p className="text-3xl font-black text-emerald-500 mt-1">{masteredCount}</p>
-              <div className="h-1.5 w-10 bg-emerald-500 rounded-full mx-auto mt-3" />
-            </div>
-
-          </div>
-
-          {/* Visual Progress Charts */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* Master percentage */}
-            <div className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100/60 flex flex-col justify-between">
-              <div>
-                <h4 className="font-black text-slate-800 text-sm mb-1 uppercase tracking-wider">Tỷ lệ thành thạo từ vựng</h4>
-                <p className="text-xs text-slate-400">Được đo lường qua số lượng từ đạt cấp độ Mastered trong lịch ôn tập định kỳ.</p>
-              </div>
-
-              <div className="py-8 flex items-center justify-center gap-8">
-                {/* Circular chart */}
-                <div className="relative h-28 w-28 flex items-center justify-center">
-                  <svg className="absolute inset-0 transform -rotate-90" viewBox="0 0 36 36">
-                    <path
-                      className="text-slate-100"
-                      strokeWidth="3.5"
-                      stroke="currentColor"
-                      fill="none"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                    <path
-                      className="text-indigo-600"
-                      strokeDasharray={`${words.length > 0 ? Math.round((masteredCount / words.length) * 100) : 0}, 100`}
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                      stroke="currentColor"
-                      fill="none"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                  </svg>
-                  <span className="text-2xl font-black text-slate-800">
-                    {words.length > 0 ? Math.round((masteredCount / words.length) * 100) : 0}%
-                  </span>
-                </div>
-
-                <div className="space-y-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <div className="flex items-center space-x-2">
-                    <div className="h-3 w-3 rounded-full bg-indigo-600" />
-                    <span>Đã Mastered ({masteredCount} từ)</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="h-3 w-3 rounded-full bg-slate-200" />
-                    <span>Chưa thuộc ({words.length - masteredCount} từ)</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-[#F0F4FF] rounded-2xl p-4 text-center text-xs text-indigo-700 font-bold">
-                Lặp lại đúng thời gian Spaced Repetition đề xuất sẽ giúp chuyển từ "Đang học" sang "Đã thuộc" nhanh hơn 80%!
-              </div>
-            </div>
-
-            {/* Daily stats history list */}
-            <div className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100/60 flex flex-col justify-between">
-              <div>
-                <h4 className="font-black text-slate-800 text-sm mb-1 uppercase tracking-wider">Lịch sử ôn tập gần đây</h4>
-                <p className="text-xs text-slate-400">Ghi nhận số lượng thẻ từ đã được kích hoạt và trả lời chuẩn xác.</p>
-              </div>
-
-              {stats.history.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 space-y-2">
-                  <Calendar className="h-8 w-8 mx-auto text-slate-300" />
-                  <p>Chưa ghi nhận phiên ôn tập nào. Hãy bắt đầu học thẻ ngay nhé!</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto pr-1 my-3">
-                  {stats.history.slice(-5).reverse().map((day, i) => (
-                    <div key={i} className="py-3 flex items-center justify-between text-xs font-bold uppercase tracking-wider">
-                      <div className="text-slate-600 flex items-center gap-1.5">
-                        <Calendar className="h-4 w-4 text-slate-400" />
-                        {day.date}
-                      </div>
-                      <div className="flex items-center space-x-4 text-slate-500 font-mono">
-                        <span>Đã ôn: <strong className="text-slate-800">{day.reviewsCount}</strong></span>
-                        <span className="text-emerald-500 font-black">Đúng: {day.correctCount}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="bg-emerald-50 rounded-2xl p-4 text-center text-xs text-emerald-700 font-bold">
-                Tổng số lượt đánh giá ôn tập: <strong>{stats.totalReviewsCount} lượt</strong>
-              </div>
-            </div>
-
-          </div>
-
-          {/* Spaced Repetition Calendar Grid */}
-          <div className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100/60">
-            <h4 className="font-black text-slate-800 text-sm mb-1 uppercase tracking-wider">Phân bổ ôn tập tiếp theo</h4>
-            <p className="text-xs text-slate-400 mb-5">Hệ thống Spaced Repetition phân phối thông minh dựa trên đánh giá của bạn.</p>
-            
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-              {[0, 1, 2, 3, 4].map((offset) => {
-                const targetDate = new Date();
-                targetDate.setDate(targetDate.getDate() + offset);
-                const targetDateStr = targetDate.toISOString().split("T")[0];
-                const dueWordsOnDay = words.filter(w => w.nextReviewDate === targetDateStr);
-                
-                return (
-                  <div key={offset} className={`p-5 rounded-[24px] border text-center space-y-2 transition-all ${offset === 0 ? 'bg-indigo-50/50 border-indigo-100' : 'bg-slate-50/50 border-slate-100'}`}>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                      {offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : `+${offset} ngày`}
-                    </p>
-                    <p className="text-xs font-bold text-slate-500">
-                      {targetDate.toLocaleDateString('vi-VN', { month: 'numeric', day: 'numeric' })}
-                    </p>
-                    <p className={`text-2xl font-black ${dueWordsOnDay.length > 0 ? 'text-indigo-600' : 'text-slate-400'}`}>
-                      {dueWordsOnDay.length} từ
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-        </div>
-      )}
+      </div>
 
     </div>
   );
