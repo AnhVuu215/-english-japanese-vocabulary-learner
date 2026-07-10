@@ -1,0 +1,6 @@
+{
+  "name": "English Japanese Vocabulary Learner",
+  "description": "An interactive, AI-powered English and Japanese vocabulary learning application featuring flashcards, spaced repetition, offline storage, and statistics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
