@@ -20,10 +20,13 @@ import {
   Download,
   Upload,
   Filter,
-  ArrowUpDown
+  ArrowUpDown,
+  LayoutList,
+  TableProperties,
+  Loader2
 } from "lucide-react";
 import { useRef } from "react";
-import { motion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 
 interface DeckViewProps {
   deck: Deck;
@@ -54,6 +57,8 @@ export default function DeckView({
   const [expandedWordId, setExpandedWordId] = useState<string | null>(null);
   const [editingWordId, setEditingWordId] = useState<string | null>(null);
   const [editWordForm, setEditWordForm] = useState<Partial<Word>>({});
+  const [viewMode, setViewMode] = useState<"list" | "table">("table"); // Default to new table view
+  const [isGeneratingSynonyms, setIsGeneratingSynonyms] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   // Manual word form states
@@ -181,6 +186,28 @@ export default function DeckView({
       }));
     } finally {
       setExplainingWordId(null);
+    }
+  };
+
+  const handleGenerateSynonyms = async (wordObj: Word) => {
+    setIsGeneratingSynonyms(wordObj.id);
+    try {
+      const res = await fetch("/api/ai/synonyms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word: wordObj.word, language: deck.language })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        onUpdateWord(wordObj.id, { 
+          synonyms: data.synonyms, 
+          antonyms: data.antonyms 
+        });
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsGeneratingSynonyms(null);
     }
   };
 
@@ -582,10 +609,29 @@ export default function DeckView({
                 <option value="mastery">Mức độ nhớ</option>
               </select>
             </div>
+
+            {/* View Toggle */}
+            <div className="flex bg-slate-100 p-1 rounded-lg ml-2 shadow-inner">
+              <button
+                onClick={() => setViewMode("list")}
+                className={`p-1.5 rounded-md transition-all ${viewMode === "list" ? "bg-white shadow-sm text-indigo-600" : "text-slate-400 hover:text-slate-600"}`}
+                title="Danh sách"
+              >
+                <LayoutList className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode("table")}
+                className={`p-1.5 rounded-md transition-all ${viewMode === "table" ? "bg-white shadow-sm text-indigo-600" : "text-slate-400 hover:text-slate-600"}`}
+                title="Bảng"
+              >
+                <TableProperties className="w-4 h-4" />
+              </button>
+            </div>
+
           </div>
         </div>
 
-        {/* Word Grid / List */}
+        {/* Word Grid / List / Table */}
         {filteredWords.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-[32px] border border-dashed border-indigo-150 max-w-xl mx-auto space-y-4">
             <HelpCircle className="h-12 w-12 text-slate-300 mx-auto" />
@@ -593,6 +639,78 @@ export default function DeckView({
               <h4 className="font-black text-slate-800 uppercase tracking-wider">Chưa có từ vựng phù hợp</h4>
               <p className="text-xs text-slate-400 px-6">Hãy thử nhập từ mới bằng nút thủ công hoặc kích hoạt trợ lý AI để sinh thêm các cụm từ thú vị!</p>
             </div>
+          </div>
+        ) : viewMode === "table" ? (
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[800px]">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/5">Từ vựng</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">Loại</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/4">Định nghĩa</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/5">Đồng nghĩa / Trái nghĩa</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">Trạng thái</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredWords.map((word) => (
+                  <tr key={word.id} className="hover:bg-slate-50/50 transition-colors group">
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => handleSpeak(word.word)} className="p-1.5 rounded-full bg-slate-100 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors shrink-0">
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        <div>
+                          <p className="font-bold text-slate-900 text-sm">{word.word}</p>
+                          <p className="text-[10px] text-slate-400 font-medium">{word.pronunciation || "N/A"}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className="px-2 py-1 bg-slate-100 text-slate-600 rounded text-[10px] font-bold">{word.partOfSpeech || "N/A"}</span>
+                    </td>
+                    <td className="px-4 py-4">
+                      <p className="text-xs font-medium text-slate-700 line-clamp-2" title={word.definition}>{word.definition}</p>
+                    </td>
+                    <td className="px-4 py-4">
+                      {word.synonyms?.length || word.antonyms?.length ? (
+                        <div className="text-[10px] space-y-1">
+                          {word.synonyms?.length! > 0 && <p><span className="text-emerald-600 font-bold">Syn:</span> <span className="text-slate-600">{word.synonyms?.join(", ")}</span></p>}
+                          {word.antonyms?.length! > 0 && <p><span className="text-rose-600 font-bold">Ant:</span> <span className="text-slate-600">{word.antonyms?.join(", ")}</span></p>}
+                        </div>
+                      ) : (
+                        <button 
+                          onClick={() => handleGenerateSynonyms(word)}
+                          disabled={isGeneratingSynonyms === word.id}
+                          className="text-[10px] flex items-center gap-1 font-bold text-indigo-500 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 transition-colors"
+                        >
+                          {isGeneratingSynonyms === word.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                          AI Sinh từ
+                        </button>
+                      )}
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${
+                        word.status === 'mastered' ? 'bg-emerald-100 text-emerald-700' :
+                        word.status === 'familiar' ? 'bg-indigo-100 text-indigo-700' :
+                        word.status === 'learning' ? 'bg-orange-100 text-orange-700' :
+                        'bg-slate-100 text-slate-600'
+                      }`}>
+                        {word.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button onClick={() => onDeleteWord(word.id)} className="p-1.5 rounded bg-rose-50 text-rose-500 hover:bg-rose-100 transition-colors" title="Delete">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="space-y-3">

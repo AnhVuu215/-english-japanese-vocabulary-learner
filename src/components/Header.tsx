@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Bell, Settings, Search, Menu } from "lucide-react";
 
 import { UserSettings } from "../types";
@@ -12,6 +12,27 @@ interface HeaderProps {
 }
 
 export default function Header({ activeView, setActiveView, studyProgress, settings, onToggleSidebar }: HeaderProps) {
+  const [hasUnread, setHasUnread] = useState(false);
+
+  useEffect(() => {
+    const fetchUnreadStatus = async () => {
+      try {
+        const res = await fetch("/api/notifications");
+        if (res.ok) {
+          const data = await res.json();
+          setHasUnread(data.some((n: any) => !n.isRead));
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    
+    fetchUnreadStatus();
+    // Poll every 30 seconds
+    const interval = setInterval(fetchUnreadStatus, 30000);
+    return () => clearInterval(interval);
+  }, [activeView]); // Re-fetch when view changes (e.g., leaving notifications)
+
   const renderCenterContent = () => {
     if (activeView === "study-session" && studyProgress) {
       const percentage = (studyProgress.current / studyProgress.total) * 100;
@@ -44,7 +65,7 @@ export default function Header({ activeView, setActiveView, studyProgress, setti
     // Default center nav (for Dashboard, Progress)
     return (
       <div className="flex-1 flex justify-center space-x-8 px-4 hidden md:flex">
-        {["dashboard", "library", "study", "progress"].map((item) => (
+        {["dashboard", "planner", "library", "progress"].map((item) => (
           <button
             key={item}
             onClick={() => setActiveView(item)}
@@ -75,8 +96,9 @@ export default function Header({ activeView, setActiveView, studyProgress, setti
       </div>
 
       <div className="flex items-center space-x-4 shrink-0 justify-end w-48">
-        <button className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer">
+        <button onClick={() => setActiveView("notifications")} className={`transition-colors cursor-pointer relative ${activeView === 'notifications' ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-700'}`}>
           <Bell className="h-5 w-5" />
+          {hasUnread && activeView !== 'notifications' && <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-rose-500 rounded-full border-2 border-white animate-pulse"></div>}
         </button>
         <button onClick={() => setActiveView("settings")} className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer">
           <Settings className="h-5 w-5" />

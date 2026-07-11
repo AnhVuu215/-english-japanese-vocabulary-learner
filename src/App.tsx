@@ -1,18 +1,23 @@
-import React, { useState, useEffect } from "react";
-import { Deck, Word, LearningStats, StudyLog, UserSettings } from "./types";
+import React, { useState, useEffect, useCallback } from "react";
+import { Deck, Word, LearningStats, StudyLog, UserSettings, Resource } from "./types";
 import Layout from "./components/Layout";
 import Dashboard from "./components/Dashboard";
 import Library from "./components/Library";
+import Flashcards from "./components/Flashcards";
 import Progress from "./components/Progress";
 import CreateDeck from "./components/CreateDeck";
 import FlashcardSession from "./components/FlashcardSession";
 import Settings from "./components/Settings";
-import { calculateSrs } from "./srs";
+import SmartImport from "./components/SmartImport";
+import Planner from "./components/Planner";
+import Notifications from "./components/Notifications";
 
 export default function App() {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [words, setWords] = useState<Word[]>([]);
+  const [resources, setResources] = useState<Resource[]>([]);
   const [studyLogs, setStudyLogs] = useState<StudyLog[]>([]);
+  const [initialSessionState, setInitialSessionState] = useState<{ currentIndex: number, sessionResults: any[] } | null>(null);
   const [stats, setStats] = useState<LearningStats>({
     streak: 0,
     lastActiveDate: null,
@@ -34,8 +39,10 @@ export default function App() {
     reduceMotion: false
   });
 
-  const [activeView, setActiveView] = useState<"dashboard" | "library" | "progress" | "create-deck" | "study-session" | "settings">("dashboard");
+  const [activeView, setActiveView] = useState<"dashboard" | "planner" | "library" | "flashcards" | "progress" | "create-deck" | "study-session" | "settings" | "smart-import" | "notifications">("dashboard");
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
+  const [sessionWords, setSessionWords] = useState<Word[]>([]);
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   
   // For the header progress bar
   const [studyProgress, setStudyProgress] = useState<{ current: number; total: number } | undefined>();
@@ -43,21 +50,25 @@ export default function App() {
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
-        const [decksRes, wordsRes, logsRes, settingsRes] = await Promise.all([
+        await fetch("/api/notifications/seed", { method: "POST" });
+        const [decksRes, wordsRes, settingsRes, resourcesRes, dashboardRes] = await Promise.all([
           fetch("/api/decks"),
           fetch("/api/words"),
-          fetch("/api/study-logs"),
-          fetch("/api/settings")
+          fetch("/api/settings"),
+          fetch("/api/resources"),
+          fetch("/api/dashboard")
         ]);
-        if (decksRes.ok && wordsRes.ok && logsRes.ok && settingsRes.ok) {
+        if (decksRes.ok && wordsRes.ok && settingsRes.ok && resourcesRes.ok && dashboardRes.ok) {
           const decksData = await decksRes.json();
           const wordsData = await wordsRes.json();
-          const logsData = await logsRes.json();
           const settingsData = await settingsRes.json();
+          const resourcesData = await resourcesRes.json();
+          const dashData = await dashboardRes.json();
           
           setDecks(decksData.map((d: any) => ({ ...d, id: d._id })));
           setWords(wordsData.map((w: any) => ({ ...w, id: w._id })));
-          setStudyLogs(logsData.map((l: any) => ({ ...l, id: l._id })));
+          setResources(resourcesData.map((r: any) => ({ ...r, id: r._id })));
+          setDashboardData(dashData);
           setSettings(settingsData);
         }
       } catch (error) {
@@ -98,73 +109,96 @@ export default function App() {
       }
       
       setDecks([...decks, { ...newDeck, id: newDeck._id }]);
-      setActiveView("library");
+      setActiveView("flashcards");
+      return newDeck;
     } catch (error) {
       console.error("Failed to create deck", error);
     }
   };
 
-  const handleStartStudy = (deckId: string) => {
+  const handleStartStudy = async (deckId: string) => {
     if (!deckId && decks.length > 0) deckId = decks[0].id;
     if (!deckId) return;
-    setSelectedDeckId(deckId);
-    setActiveView("study-session");
-  };
-
-  const handleUpdateStudyProgress = (current: number, total: number) => {
-    setStudyProgress({ current, total });
-  };
-
-  const handleFinishStudySession = async (results: { wordId: string; rating: "again" | "hard" | "good" | "easy" }[]) => {
-    setStudyProgress(undefined);
     
-    const apiResults: any[] = [];
-    const newWordsState = [...words];
-
-    for (const result of results) {
-      const wordIndex = newWordsState.findIndex(w => w.id === result.wordId);
-      if (wordIndex !== -1) {
-        const w = newWordsState[wordIndex];
-        const srsCalc = calculateSrs(result.rating, w.repetition || 0, w.efactor || 2.5, w.interval || 1);
-        
-        const updatedWord = {
-          ...w,
-          status: srsCalc.status,
-          repetition: srsCalc.nextReps,
-          efactor: srsCalc.nextEf,
-          interval: srsCalc.nextInterval,
-          nextReviewDate: srsCalc.nextReviewDate
-        };
-        
-        newWordsState[wordIndex] = updatedWord;
-        
-        apiResults.push({
-          wordId: result.wordId,
-          rating: result.rating,
-          status: srsCalc.status,
-          repetition: srsCalc.nextReps,
-          efactor: srsCalc.nextEf,
-          interval: srsCalc.nextInterval,
-          nextReviewDate: srsCalc.nextReviewDate
-        });
+    const savedJSON = localStorage.getItem(`study_session_${deckId}`);
+    if (savedJSON) {
+      if (window.confirm("Bạn có một phiên học đang dang dở. Bạn có muốn tiếp tục học tiếp không? (Chọn OK để học tiếp, Cancel để bắt đầu mẻ mới)")) {
+        try {
+          const savedSession = JSON.parse(savedJSON);
+          setSessionWords(savedSession.wordsToStudy);
+          setInitialSessionState({ currentIndex: savedSession.currentIndex, sessionResults: savedSession.sessionResults });
+          setSelectedDeckId(deckId);
+          setActiveView("study-session");
+          return;
+        } catch (e) {
+          localStorage.removeItem(`study_session_${deckId}`);
+        }
+      } else {
+        localStorage.removeItem(`study_session_${deckId}`);
       }
     }
 
-    setWords(newWordsState);
-
-    // Send API requests to update SRS
     try {
-      await fetch("/api/study-results", {
+      const res = await fetch(`/api/study/session?deckId=${deckId}`);
+      if (res.ok) {
+        const batch = await res.json();
+        setSessionWords(batch.map((w: any) => ({ ...w, id: w._id })));
+        setSelectedDeckId(deckId);
+        setActiveView("study-session");
+      } else {
+        const text = await res.text();
+        alert(`API Error: ${res.status} - ${text}`);
+      }
+    } catch (error: any) {
+      alert(`Fetch Error: ${error.message}`);
+      console.error("Failed to fetch study session", error);
+    }
+  };
+
+  const handleUpdateStudyProgress = useCallback((current: number, total: number) => {
+    setStudyProgress(prev => (prev?.current === current && prev?.total === total) ? prev : { current, total });
+  }, []);
+
+  const handleFinishStudySession = async (results: { wordId: string; rating: "again" | "hard" | "good" | "easy" }[]) => {
+    setStudyProgress(undefined);
+    setSessionWords([]);
+    setInitialSessionState(null);
+    if (selectedDeckId) {
+      localStorage.removeItem(`study_session_${selectedDeckId}`);
+    }
+
+    // Send API requests to update SRS on backend
+    try {
+      const res = await fetch("/api/study-results", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results: apiResults })
+        body: JSON.stringify({ results })
       });
-    } catch (err) {
+      
+      if (!res.ok) {
+        const errorText = await res.text();
+        alert("Error saving study results: " + errorText);
+      }
+      
+      // Refresh words and dashboard from DB to reflect updated SRS stats
+      const [wordsRes, dashboardRes] = await Promise.all([
+        fetch("/api/words"),
+        fetch("/api/dashboard")
+      ]);
+      if (wordsRes.ok && dashboardRes.ok) {
+        const wordsData = await wordsRes.json();
+        setWords(wordsData.map((w: any) => ({ ...w, id: w._id })));
+        const dashData = await dashboardRes.json();
+        setDashboardData(dashData);
+      }
+    } catch (err: any) {
+      alert("Failed to sync study results: " + err.message);
       console.error("Failed to sync study results", err);
     }
     
     setActiveView("dashboard");
   };
+
 
   const handleSaveSettings = async (newSettings: UserSettings) => {
     try {
@@ -185,20 +219,47 @@ export default function App() {
   const renderContent = () => {
     switch (activeView) {
       case "dashboard":
-        return <Dashboard decks={decks} words={words} stats={stats} settings={settings} studyLogs={studyLogs} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
+        return <Dashboard decks={decks} dashboardData={dashboardData} settings={settings} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
+      case "planner":
+        return <Planner onStartSession={() => handleStartStudy("")} />;
+      case "notifications":
+        return <Notifications onStartSession={() => handleStartStudy("")} />;
       case "library":
-        return <Library decks={decks} words={words} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
+        return <Library resources={resources} onUploadClick={() => setActiveView("smart-import")} />;
+      case "flashcards":
+        return <Flashcards decks={decks} words={words} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
       case "progress":
         return <Progress stats={stats} words={words} studyLogs={studyLogs} />;
       case "settings":
         return <Settings settings={settings} onSaveSettings={handleSaveSettings} />;
+      case "smart-import":
+        return <SmartImport onCreateDeckWithWords={async (name, words, source) => {
+          const newDeck = await handleCreateDeck(name, "Generated via Smart Import", "english", words);
+          if (newDeck && source) {
+             const res = await fetch('/api/resources', {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json' },
+               body: JSON.stringify({
+                 title: source.title,
+                 type: source.type,
+                 sourceUrl: source.sourceUrl,
+                 wordCount: words.length,
+                 linkedDeckId: newDeck._id
+               })
+             });
+             if (res.ok) {
+               const newRes = await res.json();
+               setResources(prev => [ ...prev, { ...newRes, id: newRes._id } ]);
+             }
+          }
+          setActiveView("library");
+        }} />;
       case "create-deck":
-        return <CreateDeck onCreateDeck={handleCreateDeck} onCancel={() => setActiveView("library")} />;
+        return <CreateDeck onCreateDeck={handleCreateDeck} onCancel={() => setActiveView("flashcards")} />;
       case "study-session":
-        const studyWords = selectedDeckId ? words.filter(w => w.deckId === selectedDeckId) : words;
-        return <FlashcardSession wordsToStudy={studyWords} onFinishSession={handleFinishStudySession} onUpdateProgress={handleUpdateStudyProgress} />;
+        return <FlashcardSession deckId={selectedDeckId} initialState={initialSessionState} wordsToStudy={sessionWords} onFinishSession={handleFinishStudySession} onUpdateProgress={handleUpdateStudyProgress} />;
       default:
-        return <Dashboard decks={decks} words={words} stats={stats} settings={settings} studyLogs={studyLogs} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
+        return <Dashboard decks={decks} dashboardData={dashboardData} settings={settings} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
     }
   };
 

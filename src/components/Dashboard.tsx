@@ -1,56 +1,62 @@
 import React from "react";
 import { ArrowRight, Trophy, Plus } from "lucide-react";
-import { Deck, Word, LearningStats, UserSettings, StudyLog } from "../types";
+import { Deck, Word, LearningStats, UserSettings, DashboardData } from "../types";
 
 interface DashboardProps {
   decks: Deck[];
-  words: Word[];
-  stats: LearningStats;
+  dashboardData: DashboardData | null;
   settings: UserSettings;
-  studyLogs: StudyLog[];
   onCreateDeck: () => void;
   onSelectDeck: (deckId: string) => void;
   onStartStudy: (deckId: string) => void;
 }
 
-export default function Dashboard({ decks, words, stats, settings, studyLogs, onCreateDeck, onSelectDeck, onStartStudy }: DashboardProps) {
-  const today = new Date().toISOString().split("T")[0];
-  const todayLog = studyLogs.find(l => l.date === today);
-  const dailyProgress = todayLog ? todayLog.totalReviews : 0;
+export default function Dashboard({ decks, dashboardData, settings, onCreateDeck, onSelectDeck, onStartStudy }: DashboardProps) {
   const dailyGoal = settings.dailyGoal;
   
-  // Calculate Streak
-  let calculatedStreak = 0;
-  const todayDate = new Date();
-  todayDate.setHours(0, 0, 0, 0);
-  let currentCheckDate = new Date(todayDate);
-  
-  const studiedToday = studyLogs.some(l => l.date === today && l.totalReviews > 0);
-  if (!studiedToday) {
-    currentCheckDate.setDate(currentCheckDate.getDate() - 1);
+  if (!dashboardData) {
+    return <div className="flex justify-center items-center h-64 text-slate-400 font-medium">Loading Dashboard...</div>;
   }
 
-  while (true) {
-    const dateStr = currentCheckDate.toISOString().split('T')[0];
-    if (studyLogs.some(l => l.date === dateStr && l.totalReviews > 0)) {
-      calculatedStreak++;
-      currentCheckDate.setDate(currentCheckDate.getDate() - 1);
-    } else {
-      break;
+  const { streak, todayReviews, dueWordsCount, newWordsCount, deckStats, weakWords } = dashboardData;
+  const dailyProgress = todayReviews;
+
+  const getStreakDays = () => {
+    const days = [];
+    const daysOfWeek = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const studiedToday = dailyProgress > 0;
+    
+    for (let i = 4; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const isToday = i === 0;
+      
+      let isStudied = false;
+      if (studiedToday) {
+         isStudied = i < streak;
+      } else {
+         if (i > 0) {
+            isStudied = i <= streak;
+         }
+      }
+      
+      days.push({
+        label: isToday ? 'T' : (i === 1 ? 'Y' : daysOfWeek[d.getDay()]),
+        isStudied,
+        isToday
+      });
     }
-  }
-
-  const streak = calculatedStreak;
+    return days;
+  };
 
   const renderDeckCard = (deck: Deck) => {
-    const deckWords = words.filter(w => w.deckId === deck.id);
-    const mastered = deckWords.filter(w => w.status === "mastered").length;
-    const total = deckWords.length;
+    const dStat = deckStats.find(s => s.deckId === deck.id);
+    const mastered = dStat?.mastered || 0;
+    const total = dStat?.total || 0;
     const percent = total === 0 ? 0 : Math.round((mastered / total) * 100);
     
-    // Generate a placeholder image based on deck name
     const seed = encodeURIComponent(deck.name);
-    const imageUrl = `https://images.unsplash.com/photo-1517842645767-c639042777db?w=400&q=80&grayscale`; // Static grayscale placeholder
+    const imageUrl = `https://picsum.photos/seed/${seed}/400/300`;
 
     return (
       <div 
@@ -59,7 +65,7 @@ export default function Dashboard({ decks, words, stats, settings, studyLogs, on
         className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden cursor-pointer hover:shadow-md transition-all flex flex-col group"
       >
         <div className="h-32 w-full bg-slate-200 relative overflow-hidden">
-          <img src={`https://source.unsplash.com/400x300/?abstract,texture&sig=${seed}`} alt={deck.name} className="w-full h-full object-cover grayscale opacity-90 group-hover:scale-105 transition-transform duration-500" onError={(e) => { e.currentTarget.src = imageUrl; }} />
+          <img src={`https://image.pollinations.ai/prompt/abstract%20texture%20${seed}?width=400&height=300&nologo=true`} alt={deck.name} className="w-full h-full object-cover grayscale opacity-90 group-hover:scale-105 transition-transform duration-500" onError={(e) => { e.currentTarget.src = imageUrl; }} />
           <div className="absolute bottom-2 left-2 px-2 py-0.5 bg-black/40 backdrop-blur-md rounded text-[10px] font-bold text-white uppercase tracking-wider">
             {deck.language === "english" ? "English" : "Japanese"}
           </div>
@@ -120,7 +126,7 @@ export default function Dashboard({ decks, words, stats, settings, studyLogs, on
             </div>
           </div>
           <p className="text-xs font-bold text-slate-600">
-            {dailyGoal - dailyProgress} more to hit your goal!
+            {dailyGoal > dailyProgress ? `${dailyGoal - dailyProgress} more to hit your goal!` : "Goal achieved! Great job!"}
           </p>
         </div>
 
@@ -139,17 +145,17 @@ export default function Dashboard({ decks, words, stats, settings, studyLogs, on
           </div>
           
           <div className="flex justify-center gap-2 z-10">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white shadow-sm">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-              </div>
+            {getStreakDays().map((day, i) => (
+              day.isStudied ? (
+                <div key={i} className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white shadow-sm">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+                </div>
+              ) : (
+                <div key={i} className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-xs ${day.isToday ? 'bg-emerald-300 text-emerald-900 shadow-sm' : 'bg-slate-100 text-slate-400 border border-slate-200'}`}>
+                  {day.label}
+                </div>
+              )
             ))}
-            <div className="w-8 h-8 rounded-full bg-emerald-300 flex items-center justify-center text-emerald-900 font-black text-xs shadow-sm">
-              T
-            </div>
-            <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 font-black text-xs border border-slate-200">
-              F
-            </div>
           </div>
         </div>
 
@@ -161,7 +167,7 @@ export default function Dashboard({ decks, words, stats, settings, studyLogs, on
           <div className="z-10">
             <h3 className="text-xl font-black mb-3">Ready to Focus?</h3>
             <p className="text-indigo-100 text-sm font-medium leading-relaxed max-w-[90%]">
-              Your personalized study session is waiting with 12 reviews and 5 new words.
+              Your personalized study session is waiting with {dueWordsCount} reviews and {newWordsCount} new words.
             </p>
           </div>
           <button 

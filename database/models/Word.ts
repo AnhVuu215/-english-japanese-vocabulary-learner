@@ -38,7 +38,17 @@ const WordSchema: Schema = new Schema({
   status: { type: String, enum: ['new', 'learning', 'familiar', 'mastered'], default: 'new' },
   createdAt: { type: Date, default: Date.now },
   isFavorite: { type: Boolean, default: false },
-  imageUrl: { type: String, default: "" },
-});
+  imageUrl: {
+    type: String
+  },
+  synonyms: {
+    type: [String],
+    default: []
+  },
+  antonyms: {
+    type: [String],
+    default: []
+  }
+}, { timestamps: true });
 
 export default mongoose.models.Word || mongoose.model<IWord>('Word', WordSchema);

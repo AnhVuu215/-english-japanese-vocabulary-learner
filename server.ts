@@ -12,7 +12,8 @@ dotenv.config();
 connectDB();
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 const PORT = 3000;
 
@@ -31,6 +32,10 @@ import Word from "./database/models/Word";
 import StudyLog from "./database/models/StudyLog";
 import Settings from "./database/models/Settings";
 import ReviewHistory from "./database/models/ReviewHistory";
+import Resource from "./database/models/Resource";
+import StudyPlan from "./database/models/StudyPlan";
+import Notification from "./database/models/Notification";
+import { calculateSrs } from "./utils/srs";
 
 // --- CRUD API for Decks ---
 
@@ -64,8 +69,8 @@ app.post("/api/decks", async (req, res) => {
           sampleSentence: "",
           sampleSentenceTranslation: "",
           interval: 1,
-          repetition: 0,
-          efactor: 2.5,
+          repetitions: 0,
+          easeFactor: 2.5,
           nextReviewDate: new Date(),
           status: "new"
         }));
@@ -74,6 +79,13 @@ app.post("/api/decks", async (req, res) => {
       }
     }
     
+    await Notification.create({
+      title: "New Vocabulary Pack Available",
+      message: `Your new deck '${name}' has been created and is ready for study.`,
+      type: "vocab",
+      metadata: { tags: [language || "english", isCustom ? "Custom" : "System"] }
+    });
+
     res.status(201).json(savedDeck);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -91,7 +103,11 @@ app.delete("/api/decks/:id", async (req, res) => {
   }
 });
 
+
+
 // --- CRUD API for Words ---
+
+
 
 // Get words (optionally filtered by deckId)
 app.get("/api/words", async (req, res) => {
@@ -135,6 +151,39 @@ app.delete("/api/words/:id", async (req, res) => {
   }
 });
 
+// --- Study Session APIs ---
+
+app.get("/api/study/session", async (req, res) => {
+  try {
+    const { deckId } = req.query;
+    if (!deckId) {
+      res.status(400).json({ error: "Missing deckId" });
+      return;
+    }
+    
+    const now = new Date();
+    
+    // Get up to 20 due words
+    const dueWords = await Word.find({ 
+      deckId,
+      status: { $ne: 'new' },
+      nextReviewDate: { $lte: now }
+    }).limit(20);
+    
+    // Get up to 10 new words
+    const newWordsCount = 30 - dueWords.length;
+    const newWords = await Word.find({
+      deckId,
+      status: 'new'
+    }).limit(newWordsCount);
+    
+    const studyBatch = [...dueWords, ...newWords];
+    res.json(studyBatch);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Bulk update SRS stats after a study session
 app.post("/api/study-results", async (req, res) => {
   try {
@@ -153,25 +202,32 @@ app.post("/api/study-results", async (req, res) => {
         correctReviews++;
       }
 
+      const word = await Word.findById(r.wordId);
+      if (!word) continue;
+
+      // Backend SRS calculation
+      const currentReps = word.repetitions || 0;
+      const currentEf = word.easeFactor || 2.5;
+      const currentInterval = word.interval || 1;
+      
+      const srsCalc = calculateSrs(r.rating, currentReps, currentEf, currentInterval);
+
       await Word.findByIdAndUpdate(r.wordId, {
-        interval: r.interval,
-        repetition: r.repetition,
-        efactor: r.efactor,
-        nextReviewDate: r.nextReviewDate,
-        status: r.status
+        interval: srsCalc.interval,
+        repetitions: srsCalc.repetitions,
+        easeFactor: srsCalc.easeFactor,
+        nextReviewDate: srsCalc.nextReviewDate,
+        status: srsCalc.status
       });
 
       // Log the review history
-      const word = await Word.findById(r.wordId);
-      if (word) {
-        await new ReviewHistory({
-          wordId: r.wordId,
-          deckId: word.deckId,
+      await new ReviewHistory({
+        wordId: r.wordId,
+        deckId: word.deckId,
           rating: r.rating,
           timestamp: new Date().toISOString(),
-          timeTakenMs: r.timeTakenMs || 0
-        }).save();
-      }
+        timeTakenMs: r.timeTakenMs || 0
+      }).save();
     }
 
     // Update StudyLog for today
@@ -181,6 +237,16 @@ app.post("/api/study-results", async (req, res) => {
       { $inc: { totalReviews, correctReviews } },
       { upsert: true, new: true }
     );
+
+    // Create a progress report notification
+    if (results.length > 0) {
+      await Notification.create({
+        title: "Study Session Completed",
+        message: `Great job! You just reviewed ${results.length} words. Accuracy: ${Math.round((correctReviews / results.length) * 100)}%`,
+        type: "report",
+        metadata: { progress: Math.round((correctReviews / results.length) * 100) }
+      });
+    }
 
     res.json({ success: true });
   } catch (error: any) {
@@ -208,17 +274,226 @@ app.get("/api/reviews", async (req, res) => {
   }
 });
 
-// --- Stats API ---
+// --- CRUD API for Study Plans ---
 
-// Get Weak Words (Words with lowest E-Factor or status learning with reps > 2)
+app.get("/api/study-plans", async (req, res) => {
+  try {
+    const plans = await StudyPlan.find().sort({ date: 1, startTime: 1 });
+    res.json(plans);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/study-plans", async (req, res) => {
+  try {
+    const { recurrence, date, ...rest } = req.body;
+    const baseDate = new Date(date);
+    const seriesId = recurrence !== 'none' ? Math.random().toString(36).substring(2, 15) : "";
+    
+    let plansToInsert = [];
+    
+    if (recurrence === 'daily') {
+      for (let i = 0; i < 30; i++) {
+        const d = new Date(baseDate);
+        d.setDate(d.getDate() + i);
+        plansToInsert.push({ ...rest, recurrence, seriesId, date: d.toISOString().split('T')[0] });
+      }
+    } else if (recurrence === 'weekly') {
+      for (let i = 0; i < 12; i++) {
+        const d = new Date(baseDate);
+        d.setDate(d.getDate() + (i * 7));
+        plansToInsert.push({ ...rest, recurrence, seriesId, date: d.toISOString().split('T')[0] });
+      }
+    } else {
+      plansToInsert.push({ ...rest, recurrence, date });
+    }
+
+    const savedPlans = await StudyPlan.insertMany(plansToInsert);
+    res.status(201).json(savedPlans[0]);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put("/api/study-plans/:id", async (req, res) => {
+  try {
+    if (req.query.updateAll === 'true' && req.body.seriesId) {
+      const { date, _id, id, ...fieldsToUpdate } = req.body;
+      await StudyPlan.updateMany({ seriesId: req.body.seriesId }, { $set: fieldsToUpdate });
+      res.json({ success: true });
+    } else {
+      const updatedPlan = await StudyPlan.findByIdAndUpdate(req.params.id, req.body, { new: true });
+      res.json(updatedPlan);
+    }
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete("/api/study-plans/:id", async (req, res) => {
+  try {
+    if (req.query.deleteAll === 'true') {
+      const plan = await StudyPlan.findById(req.params.id);
+      if (plan && plan.seriesId) {
+        await StudyPlan.deleteMany({ seriesId: plan.seriesId });
+      } else {
+        await StudyPlan.findByIdAndDelete(req.params.id);
+      }
+    } else {
+      await StudyPlan.findByIdAndDelete(req.params.id);
+    }
+    res.json({ message: "Plan deleted" });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- CRUD API for Notifications ---
+
+app.get("/api/notifications", async (req, res) => {
+  try {
+    const notifications = await Notification.find().sort({ createdAt: -1 });
+    res.json(notifications);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/notifications/seed", async (req, res) => {
+  try {
+    const count = await Notification.countDocuments();
+    if (count === 0) {
+      const now = new Date();
+      const yesterday = new Date(now);
+      yesterday.setDate(yesterday.getDate() - 1);
+      const earlier = new Date(now);
+      earlier.setDate(earlier.getDate() - 3);
+
+      await Notification.insertMany([
+        { title: "Ready for your morning session?", message: "It's time for your daily vocabulary drill. Consistency is key to fluency!", type: "reminder", isRead: false, createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000) },
+        { title: "New Achievement: 'Early Bird'", message: "You've completed your lessons before 8 AM for 7 days straight! Keep it up.", type: "achievement", isRead: false, createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000) },
+        { title: "New Vocabulary Pack Available", message: "Boost your conversation skills with the new 'Business Essentials' pack now available in your library.", type: "vocab", isRead: false, metadata: { tags: ["Business", "N3 Level"] }, createdAt: yesterday },
+        { title: "Weekly Progress Report is Ready", message: "You've mastered 45 new words this week! Tap to see a detailed breakdown of your performance.", type: "report", isRead: true, metadata: { progress: 85 }, createdAt: earlier },
+        { title: "Maintenance Update Scheduled", message: "We'll be performing scheduled maintenance on Sunday at 2 AM EST. The app may be unavailable for 30 minutes.", type: "info", isRead: true, createdAt: earlier }
+      ]);
+    }
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put("/api/notifications/mark-read", async (req, res) => {
+  try {
+    await Notification.updateMany({ isRead: false }, { $set: { isRead: true } });
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete("/api/notifications", async (req, res) => {
+  try {
+    await Notification.deleteMany({});
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete("/api/notifications/:id", async (req, res) => {
+  try {
+    await Notification.findByIdAndDelete(req.params.id);
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- Stats & Dashboard APIs ---
+
+// Get Dashboard Data
+app.get("/api/dashboard", async (req, res) => {
+  try {
+    const now = new Date();
+    const todayStr = now.toISOString().split("T")[0];
+
+    // 1. Due & New Words globally
+    const dueWordsCount = await Word.countDocuments({
+      status: { $ne: "new" },
+      nextReviewDate: { $lte: now }
+    });
+    const newWordsCount = await Word.countDocuments({ status: "new" });
+
+    // 2. Weak Words
+    const weakWords = await Word.find({
+      $or: [
+        { easeFactor: { $lt: 2.0 } },
+        { status: "learning", repetitions: { $gt: 2 } }
+      ]
+    }).sort({ easeFactor: 1 }).limit(5);
+
+    // 3. Streak & Today Reviews
+    const logs = await StudyLog.find().sort({ date: -1 });
+    let streak = 0;
+    
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
+    let currentCheckDate = new Date(todayDate);
+    
+    const studiedToday = logs.some((l: any) => l.date === todayStr && l.totalReviews > 0);
+    if (!studiedToday) {
+      currentCheckDate.setDate(currentCheckDate.getDate() - 1);
+    }
+
+    while (true) {
+      const dateStr = currentCheckDate.toISOString().split("T")[0];
+      if (logs.some((l: any) => l.date === dateStr && l.totalReviews > 0)) {
+        streak++;
+        currentCheckDate.setDate(currentCheckDate.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+
+    const todayLog = logs.find((l: any) => l.date === todayStr);
+    const todayReviews = todayLog ? todayLog.totalReviews : 0;
+
+    // 4. Deck Stats
+    const decks = await Deck.find();
+    const deckStats = await Promise.all(decks.map(async (deck: any) => {
+      const total = await Word.countDocuments({ deckId: deck._id });
+      const mastered = await Word.countDocuments({ deckId: deck._id, status: "mastered" });
+      return {
+        deckId: deck._id,
+        total,
+        mastered
+      };
+    }));
+
+    res.json({
+      streak,
+      todayReviews,
+      dueWordsCount,
+      newWordsCount,
+      deckStats,
+      weakWords
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get Weak Words (Legacy, keeping for compatibility if needed)
 app.get("/api/stats/weak-words", async (req, res) => {
   try {
     const weakWords = await Word.find({ 
       $or: [
-        { efactor: { $lt: 2.0 } },
-        { status: "learning", repetition: { $gt: 2 } }
+        { easeFactor: { $lt: 2.0 } },
+        { status: "learning", repetitions: { $gt: 2 } }
       ]
-    }).sort({ efactor: 1 }).limit(5);
+    }).sort({ easeFactor: 1 }).limit(5);
     res.json(weakWords);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -253,6 +528,26 @@ app.get("/api/stats/daily-details", async (req, res) => {
     });
     
     res.json(details);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// --- Resources API ---
+app.get("/api/resources", async (req, res) => {
+  try {
+    const resources = await Resource.find().sort({ createdAt: -1 });
+    res.json(resources);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/resources", async (req, res) => {
+  try {
+    const newResource = new Resource(req.body);
+    await newResource.save();
+    res.status(201).json(newResource);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -436,6 +731,53 @@ Use a friendly and professional tone.`;
   }
 });
 
+// API endpoint to generate synonyms and antonyms for a given word
+app.post("/api/ai/synonyms", async (req, res) => {
+  try {
+    const { word, language } = req.body;
+    if (!word) {
+      res.status(400).json({ error: "Missing word" });
+      return;
+    }
+
+    const languageLabel = language?.toLowerCase() === "japanese" ? "Japanese" : "English";
+    
+    const systemPrompt = `You are a helpful language assistant.
+For the ${languageLabel} word "${word}", provide exactly 3 synonyms and 3 antonyms in ${languageLabel}.
+Output strictly in JSON format. Do not use markdown blocks.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: `Provide synonyms and antonyms for "${word}".`,
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            synonyms: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING }
+            },
+            antonyms: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING }
+            }
+          }
+        }
+      }
+    });
+
+    const textResponse = response.text();
+    if (!textResponse) throw new Error("No response from Gemini");
+
+    res.json(JSON.parse(textResponse));
+  } catch (error: any) {
+    console.error("AI Synonyms Error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // API endpoint to get a detailed explanation of a single word/phrase
 app.post("/api/ai/explain", async (req, res) => {
   try {
@@ -500,6 +842,68 @@ Hãy trả lời các câu hỏi của người dùng một cách thân thiện,
   } catch (error: any) {
     console.error("Error in AI chat:", error);
     res.status(500).json({ error: error.message || "AI Chat support error" });
+  }
+});
+
+app.post("/api/ai/smart-import/url", async (req, res) => {
+  try {
+    const { url } = req.body;
+    if (!url) return res.status(400).json({ error: "Missing url" });
+
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Failed to fetch URL content");
+    const htmlText = await response.text();
+
+    const prompt = `Extract 5 to 10 important, advanced vocabulary words or phrases from the following webpage content.
+Return strictly in JSON format matching this schema:
+{ "words": [ { "word": "string", "partOfSpeech": "string", "definition": "string in Vietnamese", "context": "string", "language": "english" } ] }
+Ignore HTML tags and focus on the text content.
+HTML content:
+${htmlText.substring(0, 25000)}
+`;
+
+    const aiRes = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: prompt,
+      config: { responseMimeType: "application/json" }
+    });
+
+    const textResponse = aiRes.text();
+    if (!textResponse) throw new Error("No response from Gemini");
+    res.json(JSON.parse(textResponse));
+  } catch (error: any) {
+    console.error("Smart Import URL Error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/ai/smart-import/file", express.json({limit: '50mb'}), async (req, res) => {
+  try {
+    const { mimeType, data } = req.body;
+    if (!mimeType || !data) {
+      res.status(400).json({ error: "Missing mimeType or data" });
+      return;
+    }
+
+    const prompt = `Analyze this document/image. Extract 5 to 10 important, advanced vocabulary words or phrases from it.
+Return strictly in JSON format matching this schema:
+{ "words": [ { "word": "string", "partOfSpeech": "string", "definition": "string in Vietnamese", "context": "string", "language": "english" } ] }`;
+
+    const aiRes = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: [
+        { inlineData: { mimeType, data } },
+        { text: prompt }
+      ],
+      config: { responseMimeType: "application/json" }
+    });
+
+    const textResponse = aiRes.text();
+    if (!textResponse) throw new Error("No response from Gemini");
+    res.json(JSON.parse(textResponse));
+  } catch (error: any) {
+    console.error("Smart Import File Error:", error);
+    res.status(500).json({ error: error.message });
   }
 });
 

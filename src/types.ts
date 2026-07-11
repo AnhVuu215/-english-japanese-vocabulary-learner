@@ -20,6 +20,8 @@ export interface Word {
   status: "new" | "learning" | "familiar" | "mastered";
   isFavorite?: boolean;
   imageUrl?: string;
+  synonyms?: string[];
+  antonyms?: string[];
 }
 
 export interface Deck {
@@ -80,5 +82,58 @@ export interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
+  createdAt: string;
+}
+
+export interface Resource {
+  id: string;
+  title: string;
+  type: "pdf" | "article" | "image" | "link";
+  sourceUrl?: string;
+  wordCount: number;
+  linkedDeckId?: string;
+  category?: string;
+  createdAt: string;
+}
+
+export interface DashboardData {
+  streak: number;
+  todayReviews: number;
+  dueWordsCount: number;
+  newWordsCount: number;
+  deckStats: {
+    deckId: string;
+    total: number;
+    mastered: number;
+  }[];
+  weakWords: Word[];
+}
+
+export interface StudyPlan {
+  _id?: string;
+  id?: string;
+  title: string;
+  date: string;
+  startTime: string;
+  durationMins: number;
+  goal: string;
+  mode: "Standard" | "Forest Mode";
+  hasReminder: boolean;
+  color?: string;
+  type?: 'event' | 'task';
+  recurrence?: 'none' | 'daily' | 'weekly';
+  isCompleted?: boolean;
+  seriesId?: string;
+  createdAt?: string;
+}
+
+export interface Notification {
+  _id?: string;
+  id?: string;
+  title: string;
+  message: string;
+  type: 'reminder' | 'achievement' | 'vocab' | 'report' | 'info';
+  isRead: boolean;
+  metadata?: any;
   createdAt: string;
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import { LayoutDashboard, Library, BookOpen, TrendingUp, Settings as SettingsIcon, X } from "lucide-react";
+import { LayoutDashboard, Library, BookOpen, TrendingUp, Settings as SettingsIcon, X, Sparkles, Layers, Calendar } from "lucide-react";
 
 import { UserSettings } from "../types";
 
@@ -14,8 +14,10 @@ interface SidebarProps {
 export default function Sidebar({ activeView, setActiveView, onStartSession, settings, onClose }: SidebarProps) {
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "smart-import", label: "Smart Import", icon: Sparkles },
+    { id: "planner", label: "Planner", icon: Calendar },
     { id: "library", label: "Library", icon: Library },
-    { id: "study", label: "Study", icon: BookOpen },
+    { id: "flashcards", label: "Flashcards", icon: Layers },
     { id: "progress", label: "Progress", icon: TrendingUp },
     { id: "settings", label: "Cài đặt", icon: SettingsIcon },
   ];
@@ -40,7 +42,7 @@ export default function Sidebar({ activeView, setActiveView, onStartSession, set
             key={item.id}
             onClick={() => setActiveView(item.id)}
             className={`w-full flex items-center space-x-3 px-4 py-3.5 rounded-xl font-bold transition-all cursor-pointer ${
-              activeView === item.id || (activeView === "study-session" && item.id === "study")
+              activeView === item.id || (activeView === "study-session" && item.id === "planner")
                 ? "bg-indigo-600 text-white shadow-md"
                 : "text-slate-500 hover:bg-slate-100/80 hover:text-indigo-600"
             }`}
