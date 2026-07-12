@@ -6,6 +6,9 @@ import { createServer as createViteServer } from "vite";
 import connectDB from "./database/db";
 
 // Load environment variables from .env
+import fetch from "node-fetch";
+
+// Load environment variables from .env
 dotenv.config();
 
 // Connect to MongoDB
@@ -33,9 +36,49 @@ import StudyLog from "./database/models/StudyLog";
 import Settings from "./database/models/Settings";
 import ReviewHistory from "./database/models/ReviewHistory";
 import Resource from "./database/models/Resource";
-import StudyPlan from "./database/models/StudyPlan";
 import Notification from "./database/models/Notification";
 import { calculateSrs } from "./utils/srs";
+
+// --- Dictionary API ---
+app.get("/api/dictionary/lookup", async (req, res) => {
+  const { word, language } = req.query;
+  if (!word || typeof word !== "string") {
+    return res.status(400).json({ error: "Missing word parameter" });
+  }
+
+  try {
+    const prompt = `Define the ${language === "japanese" ? "Japanese" : "English"} word: "${word}".
+Provide a Cambridge/Oxford-level definition, but translated naturally and elegantly into Vietnamese. Avoid robotic translations. Include a highly practical example sentence in ${language} and its natural Vietnamese translation.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            word: { type: Type.STRING },
+            pronunciation: { type: Type.STRING },
+            definition: { type: Type.STRING },
+            partOfSpeech: { type: Type.STRING },
+            example: { type: Type.STRING },
+            exampleTranslation: { type: Type.STRING }
+          },
+          required: ["word", "pronunciation", "definition", "partOfSpeech", "example", "exampleTranslation"]
+        }
+      }
+    });
+
+    let text = response.text || "{}";
+    const parsedData = JSON.parse(text);
+    return res.json(parsedData);
+    
+  } catch (error: any) {
+    console.error("Dictionary lookup error:", error);
+    res.status(500).json({ error: "Failed to look up word via Advanced Dictionary" });
+  }
+});
 
 // --- CRUD API for Decks ---
 
@@ -434,22 +477,24 @@ app.get("/api/dashboard", async (req, res) => {
       ]
     }).sort({ easeFactor: 1 }).limit(5);
 
-    // 3. Streak & Today Reviews
-    const logs = await StudyLog.find().sort({ date: -1 });
+    // 3. Streak & Today Reviews (Optimized)
+    const logs = await StudyLog.find({ totalReviews: { $gt: 0 } }).sort({ date: -1 }).lean();
     let streak = 0;
     
     const todayDate = new Date();
     todayDate.setHours(0, 0, 0, 0);
     let currentCheckDate = new Date(todayDate);
     
-    const studiedToday = logs.some((l: any) => l.date === todayStr && l.totalReviews > 0);
+    const logDates = new Set(logs.map((l: any) => l.date));
+    const studiedToday = logDates.has(todayStr);
+    
     if (!studiedToday) {
       currentCheckDate.setDate(currentCheckDate.getDate() - 1);
     }
 
     while (true) {
       const dateStr = currentCheckDate.toISOString().split("T")[0];
-      if (logs.some((l: any) => l.date === dateStr && l.totalReviews > 0)) {
+      if (logDates.has(dateStr)) {
         streak++;
         currentCheckDate.setDate(currentCheckDate.getDate() - 1);
       } else {
@@ -457,20 +502,59 @@ app.get("/api/dashboard", async (req, res) => {
       }
     }
 
-    const todayLog = logs.find((l: any) => l.date === todayStr);
+    const todayLog = await StudyLog.findOne({ date: todayStr }).lean();
     const todayReviews = todayLog ? todayLog.totalReviews : 0;
 
-    // 4. Deck Stats
-    const decks = await Deck.find();
-    const deckStats = await Promise.all(decks.map(async (deck: any) => {
-      const total = await Word.countDocuments({ deckId: deck._id });
-      const mastered = await Word.countDocuments({ deckId: deck._id, status: "mastered" });
+    // 4. Deck Stats (Optimized using Aggregation)
+    const decks = await Deck.find().lean();
+    const aggregatedStats = await Word.aggregate([
+      {
+        $group: {
+          _id: "$deckId",
+          total: { $sum: 1 },
+          studied: {
+            $sum: { $cond: [{ $ne: ["$status", "new"] }, 1, 0] }
+          },
+          mastered: {
+            $sum: { $cond: [{ $eq: ["$status", "mastered"] }, 1, 0] }
+          }
+        }
+      }
+    ]);
+
+    const deckStats = decks.map((deck: any) => {
+      const stat = aggregatedStats.find(s => s._id?.toString() === deck._id?.toString());
       return {
         deckId: deck._id,
-        total,
-        mastered
+        total: stat ? stat.total : 0,
+        studied: stat ? stat.studied : 0,
+        mastered: stat ? stat.mastered : 0
       };
-    }));
+    });
+
+    // 5. Calculate Retention & Time Spent for last 7 days
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i));
+      return d.toISOString().split("T")[0]; // YYYY-MM-DD
+    });
+
+    const retentionData = [];
+    const timeSpentData = [];
+
+    for (const date of last7Days) {
+      const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "short" });
+      
+      const log = await StudyLog.findOne({ date }).lean();
+      const totalReviewsLog = log ? (log as any).totalReviews : 0;
+      const correctReviewsLog = log ? (log as any).correctReviews : 0;
+      const rate = totalReviewsLog > 0 ? (correctReviewsLog / totalReviewsLog) * 100 : 0;
+      retentionData.push({ day: dayName, rate, total: totalReviewsLog });
+
+      const reviews = await ReviewHistory.find({ timestamp: { $regex: `^${date}` } }).lean();
+      const timeMs = reviews.reduce((acc, r: any) => acc + (r.timeTakenMs || 0), 0);
+      timeSpentData.push({ day: dayName, timeMs });
+    }
 
     res.json({
       streak,
@@ -478,8 +562,84 @@ app.get("/api/dashboard", async (req, res) => {
       dueWordsCount,
       newWordsCount,
       deckStats,
-      weakWords
+      weakWords,
+      retentionData,
+      timeSpentData
     });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get Heatmap Data for a specific Year (Continuous Grid)
+app.get("/api/stats/heatmap", async (req, res) => {
+  try {
+    const yearParam = req.query.year ? parseInt(req.query.year as string, 10) : new Date().getFullYear();
+    
+    const startDate = new Date(yearParam, 0, 1);
+    const endDate = new Date(yearParam, 11, 31);
+    
+    // We want the grid to start on the Sunday before or on Jan 1st
+    const startDayOfWeek = startDate.getDay();
+    const gridStartDate = new Date(yearParam, 0, 1 - startDayOfWeek);
+    
+    // We want the grid to end on the Saturday after or on Dec 31st
+    const endDayOfWeek = endDate.getDay();
+    const gridEndDate = new Date(yearParam, 11, 31 + (6 - endDayOfWeek));
+    
+    const heatmapLogs = await StudyLog.find({ 
+      date: { 
+        $gte: gridStartDate.toISOString().split("T")[0],
+        $lte: gridEndDate.toISOString().split("T")[0]
+      } 
+    }).lean();
+    
+    const heatmapLogMap = new Map(heatmapLogs.map((l: any) => [l.date, l.totalReviews]));
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    const weeksData = [];
+    const totalDays = Math.round((gridEndDate.getTime() - gridStartDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const weeksCount = totalDays / 7;
+
+    for (let w = 0; w < weeksCount; w++) {
+      const currentWeek = [];
+      for (let d = 0; d < 7; d++) {
+        const currentDate = new Date(gridStartDate);
+        currentDate.setDate(gridStartDate.getDate() + w * 7 + d);
+        
+        // If the day does not belong to the requested year, pad it with null
+        if (currentDate.getFullYear() !== yearParam) {
+          currentWeek.push(null);
+          continue;
+        }
+        
+        const y = currentDate.getFullYear();
+        const mo = String(currentDate.getMonth() + 1).padStart(2, '0');
+        const da = String(currentDate.getDate()).padStart(2, '0');
+        const dateStr = `${y}-${mo}-${da}`;
+        
+        const isFuture = currentDate.getTime() > today.getTime();
+        
+        let reviewsCount = 0;
+        let level = 0;
+        
+        if (!isFuture) {
+          reviewsCount = heatmapLogMap.get(dateStr) || 0;
+          if (reviewsCount > 0) {
+            if (reviewsCount < 10) level = 1;
+            else if (reviewsCount < 30) level = 2;
+            else if (reviewsCount < 60) level = 3;
+            else level = 4;
+          }
+        }
+        
+        currentWeek.push({ date: dateStr, level, reviews: reviewsCount, isFuture });
+      }
+      weeksData.push(currentWeek);
+    }
+
+    res.json(weeksData);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -580,6 +740,129 @@ app.put("/api/settings", async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+// Settings: Reset Progress
+app.post("/api/settings/reset-progress", async (req, res) => {
+  try {
+    await StudyLog.deleteMany({});
+    await ReviewHistory.deleteMany({});
+    
+    await Word.updateMany({}, {
+      $set: {
+        status: "new",
+        interval: 1,
+        repetitions: 0,
+        easeFactor: 2.5,
+        nextReviewDate: new Date()
+      }
+    });
+    res.json({ success: true, message: "Progress reset successfully" });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Settings: Delete All Data
+app.delete("/api/settings/delete-all-data", async (req, res) => {
+  try {
+    await Deck.deleteMany({});
+    await Word.deleteMany({});
+    await StudyLog.deleteMany({});
+    await ReviewHistory.deleteMany({});
+    await StudyPlan.deleteMany({});
+    await Notification.deleteMany({});
+    await Resource.deleteMany({});
+    
+    res.json({ success: true, message: "All data deleted successfully" });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Settings: Import CSV
+app.post("/api/settings/import-csv", async (req, res) => {
+  try {
+    const { csvText, deckId, language } = req.body;
+    if (!csvText) {
+      return res.status(400).json({ error: "No CSV data provided" });
+    }
+
+    let targetDeckId = deckId;
+    if (!targetDeckId) {
+      const newDeck = new Deck({
+        name: "Imported Deck " + new Date().toLocaleDateString(),
+        description: "Imported from CSV",
+        language: language || "english",
+        isCustom: true
+      });
+      const savedDeck = await newDeck.save();
+      targetDeckId = savedDeck._id;
+    }
+
+    const lines = csvText.split('\n');
+    const wordsToInsert = [];
+    
+    let startIndex = 0;
+    if (lines.length > 0 && lines[0].toLowerCase().includes('word')) {
+      startIndex = 1;
+    }
+
+    for (let i = startIndex; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      
+      // Handle simple CSV splitting (does not handle commas inside quotes perfectly, but sufficient for basic usage)
+      const parts = line.split(',');
+      if (parts.length >= 2) {
+        wordsToInsert.push({
+          deckId: targetDeckId,
+          language: language || "english",
+          word: parts[0]?.trim() || "",
+          pronunciation: parts[1]?.trim() || "",
+          definition: parts[2]?.trim() || "",
+          partOfSpeech: parts[3]?.trim() || "Từ vựng",
+          sampleSentence: parts[4]?.trim() || "",
+          sampleSentenceTranslation: parts[5]?.trim() || "",
+          interval: 1,
+          repetitions: 0,
+          easeFactor: 2.5,
+          nextReviewDate: new Date(),
+          status: "new"
+        });
+      }
+    }
+
+    if (wordsToInsert.length > 0) {
+      await Word.insertMany(wordsToInsert);
+    }
+
+    res.json({ success: true, count: wordsToInsert.length, deckId: targetDeckId });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Settings: Export CSV
+app.get("/api/settings/export-csv", async (req, res) => {
+  try {
+    const filter = req.query.deckId ? { deckId: req.query.deckId } : {};
+    const words = await Word.find(filter);
+    
+    let csv = "word,pronunciation,definition,partOfSpeech,sampleSentence,sampleSentenceTranslation\n";
+    
+    for (const w of words) {
+      const escape = (str: string) => `"${(str || "").replace(/"/g, '""')}"`;
+      csv += `${escape(w.word)},${escape(w.pronunciation)},${escape(w.definition)},${escape(w.partOfSpeech)},${escape(w.sampleSentence)},${escape(w.sampleSentenceTranslation)}\n`;
+    }
+    
+    res.header('Content-Type', 'text/csv');
+    res.attachment('lexisflow-export.csv');
+    res.send(csv);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 
 // --- AI Endpoints ---
 
@@ -686,7 +969,7 @@ Then provide a brief, clear explanation of the grammar, nuances, or usage contex
       }
     });
 
-    const textResponse = response.text();
+    const textResponse = response.text;
     if (!textResponse) {
       throw new Error("No text response from Gemini");
     }
@@ -723,7 +1006,7 @@ Use a friendly and professional tone.`;
       }
     });
 
-    const text = response.text();
+    const text = response.text;
     res.json({ insight: text });
   } catch (error: any) {
     console.error("AI Insight Error:", error);
@@ -768,7 +1051,7 @@ Output strictly in JSON format. Do not use markdown blocks.`;
       }
     });
 
-    const textResponse = response.text();
+    const textResponse = response.text;
     if (!textResponse) throw new Error("No response from Gemini");
 
     res.json(JSON.parse(textResponse));
@@ -868,7 +1151,7 @@ ${htmlText.substring(0, 25000)}
       config: { responseMimeType: "application/json" }
     });
 
-    const textResponse = aiRes.text();
+    const textResponse = aiRes.text;
     if (!textResponse) throw new Error("No response from Gemini");
     res.json(JSON.parse(textResponse));
   } catch (error: any) {
@@ -898,7 +1181,7 @@ Return strictly in JSON format matching this schema:
       config: { responseMimeType: "application/json" }
     });
 
-    const textResponse = aiRes.text();
+    const textResponse = aiRes.text;
     if (!textResponse) throw new Error("No response from Gemini");
     res.json(JSON.parse(textResponse));
   } catch (error: any) {

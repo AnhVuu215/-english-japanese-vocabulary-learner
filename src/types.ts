@@ -104,9 +104,12 @@ export interface DashboardData {
   deckStats: {
     deckId: string;
     total: number;
+    studied: number;
     mastered: number;
   }[];
   weakWords: Word[];
+  retentionData: { day: string; rate: number; total: number }[];
+  timeSpentData: { day: string; timeMs: number }[];
 }
 
 export interface StudyPlan {

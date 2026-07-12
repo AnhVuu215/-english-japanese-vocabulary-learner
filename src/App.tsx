@@ -86,6 +86,13 @@ export default function App() {
       localStorage.setItem("lexisflow_stats", JSON.stringify(defaultStats));
     }
   }, []);
+  useEffect(() => {
+    if (settings.darkMode) {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  }, [settings.darkMode]);
 
   const saveStats = (newStats: LearningStats) => {
     setStats(newStats);
@@ -159,7 +166,7 @@ export default function App() {
     setStudyProgress(prev => (prev?.current === current && prev?.total === total) ? prev : { current, total });
   }, []);
 
-  const handleFinishStudySession = async (results: { wordId: string; rating: "again" | "hard" | "good" | "easy" }[]) => {
+  const handleFinishStudySession = async (results: { wordId: string; rating: "again" | "hard" | "good" | "easy"; timeTakenMs?: number }[]) => {
     setStudyProgress(undefined);
     setSessionWords([]);
     setInitialSessionState(null);

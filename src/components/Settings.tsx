@@ -1,35 +1,111 @@
 import React, { useState } from "react";
-import { User, Brain, Bell, Palette, Database, AlertTriangle, Upload, Download, Camera } from "lucide-react";
+import { User, Brain, Bell, Palette, Database, AlertTriangle, Upload, Download, Camera, Globe, ChevronDown } from "lucide-react";
 
 import { UserSettings } from "../types";
+import { useTranslation, Language } from "../translations";
 
 interface SettingsProps {
   settings: UserSettings;
-  onSaveSettings: (newSettings: UserSettings) => void;
+  onSaveSettings: (newSettings: UserSettings) => Promise<void>;
 }
 
 export default function Settings({ settings, onSaveSettings }: SettingsProps) {
   const [localSettings, setLocalSettings] = useState<UserSettings>(settings);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false);
 
-  const handleChange = (field: keyof UserSettings, value: any) => {
-    setLocalSettings(prev => ({ ...prev, [field]: value }));
+  const { t } = useTranslation((localSettings.uiLanguage || 'vi') as Language);
+
+  const handleImportCsv = () => {
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.csv';
+    fileInput.onchange = async (e: any) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setIsProcessing(true);
+      try {
+        const text = await file.text();
+        const res = await fetch("/api/settings/import-csv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ csvText: text, language: "english" })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          alert(t('settings.importSuccess').replace('{count}', data.count));
+          window.location.reload();
+        } else {
+          alert(t('settings.errorGeneric'));
+        }
+      } catch (error) {
+        console.error("Import error", error);
+        alert(t('settings.errorGeneric'));
+      } finally {
+        setIsProcessing(false);
+      }
+    };
+    fileInput.click();
   };
 
-  const handleSave = () => {
-    onSaveSettings(localSettings);
-    // Could add a toast notification here
+  const handleExportCsv = () => {
+    window.location.href = "/api/settings/export-csv";
+  };
+
+  const handleResetProgress = async () => {
+    if (!window.confirm(t('settings.confirmReset'))) return;
+    setIsProcessing(true);
+    try {
+      const res = await fetch("/api/settings/reset-progress", { method: "POST" });
+      if (res.ok) {
+        alert(t('settings.successReset'));
+        window.location.reload();
+      } else {
+        alert(t('settings.errorGeneric'));
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    if (!window.confirm(t('settings.confirmDelete'))) return;
+    setIsProcessing(true);
+    try {
+      const res = await fetch("/api/settings/delete-all-data", { method: "DELETE" });
+      if (res.ok) {
+        alert(t('settings.successDelete'));
+        window.location.reload();
+      } else {
+        alert(t('settings.errorGeneric'));
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleChange = (field: keyof UserSettings, value: any) => {
+    const updatedSettings = { ...localSettings, [field]: value };
+    setLocalSettings(updatedSettings);
+    onSaveSettings(updatedSettings).catch(err => {
+      console.error("Lỗi khi tự động lưu cài đặt.", err);
+    });
   };
 
   return (
     <div className="max-w-3xl space-y-8 animate-in fade-in duration-500 pb-28 mt-4">
-      <h1 className="text-3xl font-black text-slate-900 tracking-tight">Cài đặt (Settings)</h1>
+      <h1 className="text-3xl font-black text-slate-900 tracking-tight">{t('settings.title')}</h1>
 
       <div className="space-y-6">
         
         {/* Profile */}
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100 space-y-6 relative">
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-6">
-            <User className="w-5 h-5 text-indigo-600" /> Hồ sơ (Profile)
+            <User className="w-5 h-5 text-indigo-600" /> {t('settings.profile')}
           </h2>
           
           <div className="flex flex-col md:flex-row gap-8 items-start">
@@ -44,7 +120,7 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
             
             <div className="flex-1 w-full space-y-5">
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Tên hiển thị</label>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('settings.displayName')}</label>
                 <input 
                   type="text" 
                   value={localSettings.displayName} 
@@ -52,43 +128,81 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
                   className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none" 
                 />
               </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Ngôn ngữ giao diện</label>
-                <select 
-                  value={localSettings.uiLanguage}
-                  onChange={(e) => handleChange("uiLanguage", e.target.value)}
-                  className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none appearance-none"
+              <div className="space-y-2 relative z-50">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('settings.uiLanguage')}</label>
+                <button 
+                  onClick={() => setIsLangDropdownOpen(!isLangDropdownOpen)}
+                  onBlur={() => setTimeout(() => setIsLangDropdownOpen(false), 200)}
+                  className="w-full px-4 py-3 border border-slate-200 rounded-xl bg-white text-sm font-medium flex items-center justify-between hover:border-indigo-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all outline-none"
                 >
-                  <option value="vi">Tiếng Việt</option>
-                  <option value="en">English</option>
-                </select>
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-indigo-500" />
+                    <span>{localSettings.uiLanguage === "vi" ? "Tiếng Việt" : "English"}</span>
+                  </div>
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-300 ${isLangDropdownOpen ? "rotate-180" : ""}`} />
+                </button>
+                
+                {isLangDropdownOpen && (
+                  <div className="absolute top-full mt-2 w-full bg-white border border-slate-100 rounded-xl shadow-lg shadow-slate-200/50 py-2 z-50 animate-in fade-in zoom-in-95 duration-200">
+                    <button 
+                      className={`w-full px-4 py-2.5 text-left text-sm font-medium transition-colors hover:bg-slate-50 flex items-center gap-2 ${localSettings.uiLanguage === "vi" ? "text-indigo-600 bg-indigo-50/50" : "text-slate-700"}`}
+                      onClick={() => { handleChange("uiLanguage", "vi"); setIsLangDropdownOpen(false); }}
+                    >
+                      <span className="w-4 h-4 flex items-center justify-center">{localSettings.uiLanguage === "vi" && <div className="w-1.5 h-1.5 bg-indigo-600 rounded-full"></div>}</span>
+                      Tiếng Việt
+                    </button>
+                    <button 
+                      className={`w-full px-4 py-2.5 text-left text-sm font-medium transition-colors hover:bg-slate-50 flex items-center gap-2 ${localSettings.uiLanguage === "en" ? "text-indigo-600 bg-indigo-50/50" : "text-slate-700"}`}
+                      onClick={() => { handleChange("uiLanguage", "en"); setIsLangDropdownOpen(false); }}
+                    >
+                      <span className="w-4 h-4 flex items-center justify-center">{localSettings.uiLanguage === "en" && <div className="w-1.5 h-1.5 bg-indigo-600 rounded-full"></div>}</span>
+                      English
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
 
         {/* Learning Preferences */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100 space-y-8">
+        <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100 space-y-8 relative z-40">
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-2">
-            <Brain className="w-5 h-5 text-indigo-600" /> Tùy chỉnh Học tập
+            <Brain className="w-5 h-5 text-indigo-600" /> {t('settings.learningPrefs')}
           </h2>
 
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="text-sm font-bold text-slate-700">Mục tiêu Hàng ngày (Daily Goal)</label>
-              <span className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-[10px] font-black uppercase">{localSettings.dailyGoal} từ/ngày</span>
+              <label className="text-sm font-bold text-slate-700">{t('settings.dailyGoal')}</label>
+              <span className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-[10px] font-black uppercase">{localSettings.dailyGoal} {t('settings.wordsPerDay')}</span>
             </div>
-            <input 
-              type="range" 
-              min="5" 
-              max="100" 
-              step="5"
-              value={localSettings.dailyGoal}
-              onChange={(e) => handleChange("dailyGoal", Number(e.target.value))}
-              className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-            />
-            <div className="flex justify-between text-[10px] font-bold text-slate-400 px-1">
-              <span>5</span><span>15</span><span>30</span><span>50</span><span>100</span>
+            <div className="relative pt-6 pb-12 px-1">
+              <input 
+                type="range" 
+                min="5" 
+                max="100" 
+                step="5"
+                value={localSettings.dailyGoal}
+                onChange={(e) => handleChange("dailyGoal", Number(e.target.value))}
+                className="w-full h-3 bg-slate-200 rounded-full appearance-none cursor-pointer accent-indigo-600 relative z-10"
+              />
+              <div className="absolute top-10 left-1 right-1 pointer-events-none">
+                {[5, 15, 30, 50, 100].map(val => {
+                  const percent = ((val - 5) / 95) * 100;
+                  return (
+                    <div 
+                      key={val} 
+                      className="absolute flex flex-col items-center -translate-x-1/2 transition-all duration-300"
+                      style={{ left: `${percent}%` }}
+                    >
+                      <div className={`w-0.5 h-2 mb-1 rounded-full ${localSettings.dailyGoal >= val ? 'bg-indigo-500' : 'bg-slate-300'}`}></div>
+                      <span className={`text-[11px] font-black ${localSettings.dailyGoal >= val ? 'text-indigo-600 scale-110' : 'text-slate-400'}`}>
+                        {val}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -96,8 +210,8 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
 
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-slate-700">Tự động Phát âm (Auto-play Audio)</p>
-              <p className="text-[11px] text-slate-500 font-medium">Phát âm thanh ngay khi thẻ từ vựng hiện ra</p>
+              <p className="text-sm font-bold text-slate-700">{t('settings.autoPlay')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.autoPlayDesc')}</p>
             </div>
             <button 
               onClick={() => handleChange("autoPlayAudio", !localSettings.autoPlayAudio)}
@@ -111,8 +225,8 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
 
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-slate-700">Kiểm tra Khắt khe (Strict Mode)</p>
-              <p className="text-[11px] text-slate-500 font-medium">Yêu cầu nhập liệu chính xác để xác nhận thuộc từ</p>
+              <p className="text-sm font-bold text-slate-700">{t('settings.strictMode')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.strictModeDesc')}</p>
             </div>
             <button 
               onClick={() => handleChange("strictMode", !localSettings.strictMode)}
@@ -124,37 +238,19 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
             </button>
           </div>
 
-          <div className="space-y-3 pt-2">
-            <div>
-              <p className="text-sm font-bold text-slate-700">Mức độ ví dụ AI (AI Example Level)</p>
-            </div>
-            <div className="flex p-1 bg-slate-100 rounded-xl">
-              <button 
-                onClick={() => handleChange("aiLevel", "basic")}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg ${localSettings.aiLevel === 'basic' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-              >
-                Cơ bản
-              </button>
-              <button 
-                onClick={() => handleChange("aiLevel", "advanced")}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg ${localSettings.aiLevel === 'advanced' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-              >
-                Nâng cao
-              </button>
-            </div>
-          </div>
+
         </div>
 
         {/* Notifications */}
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100 space-y-6">
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-2">
-            <Bell className="w-5 h-5 text-indigo-600" /> Thông báo (Notifications)
+            <Bell className="w-5 h-5 text-indigo-600" /> {t('settings.notifications')}
           </h2>
 
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-slate-700">Giờ nhắc học (Study Reminder)</p>
-              <p className="text-[11px] text-slate-500 font-medium">Nhắc nhở học tập hàng ngày vào lúc</p>
+              <p className="text-sm font-bold text-slate-700">{t('settings.reminderTime')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.reminderDesc')}</p>
             </div>
             <input 
               type="time" 
@@ -166,8 +262,8 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
 
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-slate-700">Cảnh báo mất Streak</p>
-              <p className="text-[11px] text-slate-500 font-medium">Thông báo khẩn cấp nếu chưa hoàn thành mục tiêu ngày</p>
+              <p className="text-sm font-bold text-slate-700">{t('settings.streakWarning')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.streakDesc')}</p>
             </div>
             <button 
               onClick={() => handleChange("streakWarning", !localSettings.streakWarning)}
@@ -183,13 +279,13 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
         {/* Appearance */}
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100 space-y-6">
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-2">
-            <Palette className="w-5 h-5 text-indigo-600" /> Giao diện (Appearance)
+            <Palette className="w-5 h-5 text-indigo-600" /> {t('settings.appearance')}
           </h2>
 
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-slate-700">Chế độ tối (Dark Mode)</p>
-              <p className="text-[11px] text-slate-500 font-medium">Giảm mỏi mắt trong môi trường thiếu sáng</p>
+              <p className="text-sm font-bold text-slate-700">{t('settings.darkMode')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.darkModeDesc')}</p>
             </div>
             <button 
               onClick={() => handleChange("darkMode", !localSettings.darkMode)}
@@ -201,8 +297,8 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
 
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-slate-700">Giảm hiệu ứng (Reduce Motion)</p>
-              <p className="text-[11px] text-slate-500 font-medium">Tắt bớt hiệu ứng chuyển động khi sử dụng</p>
+              <p className="text-sm font-bold text-slate-700">{t('settings.reduceMotion')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.reduceMotionDesc')}</p>
             </div>
             <button 
               onClick={() => handleChange("reduceMotion", !localSettings.reduceMotion)}
@@ -218,15 +314,23 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
         {/* Data Management */}
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100 space-y-6">
           <h2 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-2">
-            <Database className="w-5 h-5 text-indigo-600" /> Quản lý Dữ liệu
+            <Database className="w-5 h-5 text-indigo-600" /> {t('settings.dataManagement')}
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button className="w-full py-3.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:border-indigo-600 hover:text-indigo-600 transition-colors flex items-center justify-center gap-2">
-              <Upload className="w-4 h-4" /> Import CSV
+            <button 
+              onClick={handleImportCsv}
+              disabled={isProcessing}
+              className="w-full py-3.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:border-indigo-600 hover:text-indigo-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Upload className="w-4 h-4" /> {t('settings.importCsv')}
             </button>
-            <button className="w-full py-3.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:border-indigo-600 hover:text-indigo-600 transition-colors flex items-center justify-center gap-2">
-              <Download className="w-4 h-4" /> Export CSV
+            <button 
+              onClick={handleExportCsv}
+              disabled={isProcessing}
+              className="w-full py-3.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:border-indigo-600 hover:text-indigo-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Download className="w-4 h-4" /> {t('settings.exportCsv')}
             </button>
           </div>
         </div>
@@ -234,42 +338,40 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
         {/* Danger Zone */}
         <div className="bg-rose-50/50 rounded-2xl p-8 border border-rose-100 space-y-6">
           <h2 className="text-lg font-black text-rose-700 flex items-center gap-2 mb-2">
-            <AlertTriangle className="w-5 h-5 text-rose-600" /> Vùng Nguy hiểm (Danger Zone)
+            <AlertTriangle className="w-5 h-5 text-rose-600" /> {t('settings.dangerZone')}
           </h2>
 
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white/60 rounded-xl border border-rose-100/50">
               <div>
-                <p className="text-sm font-bold text-slate-800">Đặt lại Tiến độ (Reset Progress)</p>
-                <p className="text-[11px] text-slate-500 font-medium mt-0.5">Xóa dữ liệu học tập nhưng giữ lại danh sách từ vựng</p>
+                <p className="text-sm font-bold text-slate-800">{t('settings.resetProgress')}</p>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">{t('settings.resetDesc')}</p>
               </div>
-              <button className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-lg transition-colors shrink-0">
-                Reset
+              <button 
+                onClick={handleResetProgress}
+                disabled={isProcessing}
+                className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-lg transition-colors shrink-0 disabled:opacity-50"
+              >
+                {t('settings.resetBtn')}
               </button>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white/60 rounded-xl border border-rose-100/50">
               <div>
-                <p className="text-sm font-bold text-slate-800">Xóa toàn bộ Dữ liệu</p>
-                <p className="text-[11px] text-slate-500 font-medium mt-0.5">Hành động này không thể hoàn tác.</p>
+                <p className="text-sm font-bold text-slate-800">{t('settings.deleteAll')}</p>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">{t('settings.deleteAllDesc')}</p>
               </div>
-              <button className="px-6 py-2.5 border-2 border-rose-500 text-rose-600 hover:bg-rose-50 text-xs font-black rounded-lg transition-colors shrink-0">
-                Xóa Hết
+              <button 
+                onClick={handleDeleteAll}
+                disabled={isProcessing}
+                className="px-6 py-2.5 border-2 border-rose-500 text-rose-600 hover:bg-rose-50 text-xs font-black rounded-lg transition-colors shrink-0 disabled:opacity-50"
+              >
+                {t('settings.deleteAllBtn')}
               </button>
             </div>
           </div>
         </div>
 
-      </div>
-
-      {/* Floating Save Button */}
-      <div className="fixed bottom-0 left-0 right-0 md:left-64 p-6 save-btn-bg pointer-events-none flex justify-end z-40">
-        <button 
-          onClick={handleSave}
-          className="px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-black shadow-lg shadow-indigo-200 transition-all pointer-events-auto flex items-center gap-2"
-        >
-          Lưu thay đổi
-        </button>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Bell, Settings, Search, Menu } from "lucide-react";
 
 import { UserSettings } from "../types";
+import { useTranslation, Language } from "../translations";
 
 interface HeaderProps {
   activeView: string;
@@ -13,6 +14,7 @@ interface HeaderProps {
 
 export default function Header({ activeView, setActiveView, studyProgress, settings, onToggleSidebar }: HeaderProps) {
   const [hasUnread, setHasUnread] = useState(false);
+  const { t } = useTranslation((settings?.uiLanguage || 'vi') as Language);
 
   useEffect(() => {
     const fetchUnreadStatus = async () => {
@@ -38,7 +40,7 @@ export default function Header({ activeView, setActiveView, studyProgress, setti
       const percentage = (studyProgress.current / studyProgress.total) * 100;
       return (
         <div className="flex items-center space-x-6 flex-1 max-w-lg mx-auto w-full px-4">
-          <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Session Progress</span>
+          <span className="text-xs font-bold text-slate-500 whitespace-nowrap">{t('nav.sessionProgress')}</span>
           <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
             <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${percentage}%` }} />
           </div>
@@ -55,7 +57,7 @@ export default function Header({ activeView, setActiveView, studyProgress, setti
           <Search className="absolute left-7 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input 
             type="text"
-            placeholder="Search library..."
+            placeholder={t('nav.searchLibrary')}
             className="w-full bg-slate-100 border-none rounded-full py-2.5 pl-10 pr-4 text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none text-slate-700"
           />
         </div>
@@ -69,11 +71,11 @@ export default function Header({ activeView, setActiveView, studyProgress, setti
           <button
             key={item}
             onClick={() => setActiveView(item)}
-            className={`text-sm font-bold capitalize transition-colors ${
+            className={`text-sm font-bold transition-colors ${
               activeView === item ? "text-indigo-600 border-b-2 border-indigo-600 pb-1" : "text-slate-500 hover:text-slate-800"
             }`}
           >
-            {item}
+            {t(`nav.${item}`)}
           </button>
         ))}
       </div>

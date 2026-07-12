@@ -63,6 +63,7 @@ export default function DeckView({
   
   // Manual word form states
   const [isAddingManual, setIsAddingManual] = useState(false);
+  const [isLookingUp, setIsLookingUp] = useState(false);
   const [manualWord, setManualWord] = useState("");
   const [manualPron, setManualPron] = useState("");
   const [manualDef, setManualDef] = useState("");
@@ -140,6 +141,26 @@ export default function DeckView({
       setIsAddingAi(false);
     } catch (err: any) {
       setAiError(err.message || "Không thể tạo từ vựng. Vui lòng thử lại sau.");
+    }
+  };
+
+  const handleDictionaryLookup = async () => {
+    if (!manualWord.trim()) return;
+    setIsLookingUp(true);
+    try {
+      const res = await fetch(`/api/dictionary/lookup?word=${encodeURIComponent(manualWord)}&language=${deck.language}`);
+      if (!res.ok) throw new Error("Không tìm thấy từ");
+      const data = await res.json();
+      
+      if (data.pronunciation) setManualPron(data.pronunciation);
+      if (data.definition) setManualDef(data.definition);
+      if (data.partOfSpeech) setManualPos(data.partOfSpeech);
+      if (data.example) setManualExample(data.example);
+      
+    } catch (error) {
+      alert("Không tìm thấy kết quả từ điển cho từ này.");
+    } finally {
+      setIsLookingUp(false);
     }
   };
 
@@ -350,7 +371,8 @@ export default function DeckView({
           Thêm từ thủ công
         </button>
 
-        <button
+        {/* AI Features Temporarily Disabled */}
+        {/* <button
           onClick={() => {
             setIsAddingAi(!isAddingAi);
             setIsAddingManual(false);
@@ -361,7 +383,7 @@ export default function DeckView({
         >
           <Sparkles className="h-4 w-4 text-amber-500 fill-amber-300" />
           Bổ sung từ theo chủ đề (AI)
-        </button>
+        </button> */}
 
         <div className="flex-1"></div>
         <input 
@@ -399,16 +421,27 @@ export default function DeckView({
           </h3>
           <form onSubmit={handleAddManualSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-1">
+              <div className="space-y-1 relative">
                 <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ vựng/Cụm từ *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder={deck.language === "japanese" ? "Ví dụ: 食べる" : "Ví dụ: Eloquent"}
-                  value={manualWord}
-                  onChange={(e) => setManualWord(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder={deck.language === "japanese" ? "Ví dụ: 食べる" : "Ví dụ: Eloquent"}
+                    value={manualWord}
+                    onChange={(e) => setManualWord(e.target.value)}
+                    className="flex-1 px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleDictionaryLookup}
+                    disabled={isLookingUp || !manualWord.trim()}
+                    className="px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl transition-colors disabled:opacity-50"
+                    title="Tra từ điển (Auto-fill)"
+                  >
+                    {isLookingUp ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
+                  </button>
+                </div>
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Phát âm/Phiên âm</label>
@@ -679,7 +712,9 @@ export default function DeckView({
                           {word.synonyms?.length! > 0 && <p><span className="text-emerald-600 font-bold">Syn:</span> <span className="text-slate-600">{word.synonyms?.join(", ")}</span></p>}
                           {word.antonyms?.length! > 0 && <p><span className="text-rose-600 font-bold">Ant:</span> <span className="text-slate-600">{word.antonyms?.join(", ")}</span></p>}
                         </div>
-                      ) : (
+                      ) : null}
+                      {/* AI Synonyms Generation Temporarily Disabled */}
+                      {/* : (
                         <button 
                           onClick={() => handleGenerateSynonyms(word)}
                           disabled={isGeneratingSynonyms === word.id}
@@ -688,7 +723,7 @@ export default function DeckView({
                           {isGeneratingSynonyms === word.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
                           AI Sinh từ
                         </button>
-                      )}
+                      )} */}
                     </td>
                     <td className="px-4 py-4">
                       <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${
@@ -913,8 +948,8 @@ export default function DeckView({
                         </div>
                       )}
 
-                      {/* AI Explain Block */}
-                      <div className="space-y-2">
+                      {/* AI Explain Block (Temporarily Disabled) */}
+                      {/* <div className="space-y-2">
                         {!hasExplanation ? (
                           <button
                             onClick={() => handleExplainWord(word)}
@@ -944,7 +979,7 @@ export default function DeckView({
                             </div>
                           </div>
                         )}
-                      </div>
+                      </div> */}
 
                       {/* Action items */}
                       <div className="pt-2 flex justify-end gap-2">

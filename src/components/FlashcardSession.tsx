@@ -39,6 +39,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
   const [weather, setWeather] = useState<WeatherType>('sunny');
   const [particlesEnabled, setParticlesEnabled] = useState(true);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const startTimeRef = useRef<number>(Date.now());
 
   const totalCards = wordsToStudy.length;
   const activeWord = wordsToStudy[currentIndex];
@@ -62,6 +63,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
     setAiExplanation(null);
     setPronunciationScore(null);
     setIsRecording(false);
+    startTimeRef.current = Date.now();
   }, [currentIndex]);
 
   useEffect(() => {
@@ -128,14 +130,17 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
     if (rating === "good" || rating === "easy") {
       setCorrectCount(prev => prev + 1);
     }
-    setSessionResults(prev => [...prev, { wordId: activeWord.id, rating }]);
+    
+    const timeTakenMs = Date.now() - startTimeRef.current;
+    const newResult = { wordId: activeWord.id, rating, timeTakenMs };
+    setSessionResults(prev => [...prev, newResult]);
     
     if (currentIndex < totalCards - 1) {
       setCurrentIndex(prev => prev + 1);
       setIsFlipped(false);
     } else {
       onUpdateProgress(totalCards, totalCards);
-      onFinishSession([...sessionResults, { wordId: activeWord.id, rating }]);
+      onFinishSession([...sessionResults, newResult]);
     }
   };
 

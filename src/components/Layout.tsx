@@ -1,6 +1,7 @@
 import React from "react";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import FloatingDictionary from "./FloatingDictionary";
 
 import { UserSettings } from "../types";
 
@@ -39,6 +40,9 @@ export default function Layout({ children, activeView, setActiveView, onStartSes
           {children}
         </div>
       </main>
+
+      {/* Global Floating Dictionary */}
+      <FloatingDictionary />
     </div>
   );
 }

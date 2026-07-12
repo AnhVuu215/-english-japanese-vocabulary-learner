@@ -6,87 +6,104 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Cognitive Clarity Dark Theme */
+/* Enable class-based dark mode for Tailwind v4 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* OLED Black Dark Theme */
 .dark body, .dark #root {
-  background-color: #101415 !important;
-  color: #ffffff !important;
+  background-color: #000000 !important;
+  color: #e5e5e5 !important;
 }
 
 .dark .bg-\[\#F8FAFC\] {
-  background-color: #101415 !important;
+  background-color: #000000 !important;
 }
 
-/* Surfaces */
+/* Surfaces (Cards, Modals, sidebars) */
 .dark .bg-white,
 .dark .bg-slate-50 {
-  background-color: #191c1e !important;
-  border-color: #363a3b !important;
+  background-color: #121212 !important;
+  border-color: #222222 !important;
 }
 
-/* Highlights */
+/* Highlights & Inputs */
 .dark .bg-slate-100,
 .dark .bg-slate-200 {
-  background-color: #363a3b !important;
-  border-color: #363a3b !important;
+  background-color: #222222 !important;
+  border-color: #333333 !important;
 }
 
 /* Borders */
 .dark .border-slate-100,
 .dark .border-slate-200,
 .dark .border-slate-300 {
-  border-color: #363a3b !important;
+  border-color: #222222 !important;
 }
 
 /* Typography */
 .dark .text-slate-900,
 .dark .text-slate-800,
 .dark .text-slate-700 {
-  color: #ffffff !important;
+  color: #f5f5f5 !important;
 }
 
 .dark .text-slate-600,
 .dark .text-slate-500,
 .dark .text-slate-400 {
-  color: #8a9ba8 !important;
+  color: #999999 !important;
 }
 
-/* Primary Color: Vibrant Blue #4d96ff */
+/* Primary Color Adjustments (Make indigo pop on black) */
 .dark .text-indigo-600,
 .dark .text-indigo-700 {
-  color: #4d96ff !important;
+  color: #818cf8 !important; /* Lighter indigo for contrast */
 }
 
 .dark .bg-indigo-600,
 .dark .bg-indigo-700 {
-  background-color: #4d96ff !important;
+  background-color: #6366f1 !important;
 }
 
 .dark .bg-indigo-50,
 .dark .bg-indigo-100 {
-  background-color: rgba(77, 150, 255, 0.15) !important;
+  background-color: rgba(99, 102, 241, 0.15) !important;
 }
 
 .dark .border-indigo-600,
 .dark .border-indigo-200,
 .dark .border-indigo-300 {
-  border-color: #4d96ff !important;
+  border-color: #6366f1 !important;
+}
+
+/* Danger / Rose Colors */
+.dark .bg-rose-50,
+.dark .bg-rose-50\/50 {
+  background-color: rgba(244, 63, 94, 0.1) !important;
+}
+.dark .border-rose-100,
+.dark .border-rose-100\/50 {
+  border-color: rgba(244, 63, 94, 0.2) !important;
+}
+.dark .text-rose-600,
+.dark .text-rose-700 {
+  color: #fb7185 !important; /* Lighter rose */
 }
 
 /* Fix for specific UI elements */
 .dark input, .dark select, .dark textarea {
-  background-color: #191c1e !important;
-  color: #ffffff !important;
-  border-color: #363a3b !important;
+  background-color: #121212 !important;
+  color: #e5e5e5 !important;
+  border-color: #333333 !important;
 }
 
 .dark input:focus, .dark select:focus, .dark textarea:focus {
-  border-color: #4d96ff !important;
+  border-color: #818cf8 !important;
 }
 
 /* Floating Save Button Background Override */
 .save-btn-bg {
-  background-image: linear-gradient(to top, #F8FAFC, #F8FAFC, transparent);
+  background-image: linear-gradient(to top, #F8FAFC 50%, transparent);
 }
 .dark .save-btn-bg {
-  background-image: linear-gradient(to top, #101415, #101415, transparent);
+  background-image: linear-gradient(to top, #000000 50%, transparent);
 }

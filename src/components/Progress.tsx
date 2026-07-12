@@ -51,20 +51,9 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
   useEffect(() => {
     fetch("/api/stats/weak-words").then(r => r.json()).then(data => setWeakWords(data)).catch(console.error);
     
-    setIsAiLoading(true);
-    fetch("/api/ai/insight", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        streak: calculatedStreak,
-        mastered: masteredCount,
-        totalReviewed: studyLogs[studyLogs.length - 1]?.totalReviews || 0,
-        dailyGoal: 30
-      })
-    }).then(r => r.json()).then(data => {
-      setAiInsight(data.insight);
-      setIsAiLoading(false);
-    }).catch(console.error);
+    // AI Insight has been temporarily disabled
+    // setIsAiLoading(true);
+    // fetch("/api/ai/insight", ...
   }, []);
 
   const handleHeatmapClick = async (dateStr: string, totalReviews: number) => {
@@ -233,8 +222,8 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
       {/* Bento Grid Section 2: AI Insight & Weak Words */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
-        {/* AI Insight */}
-        <section className="lg:col-span-8 bg-gradient-to-br from-indigo-600 to-purple-700 rounded-2xl p-6 text-white shadow-[0_4px_20px_rgba(0,0,0,0.1)] relative overflow-hidden flex flex-col justify-center">
+        {/* AI Insight (Temporarily Disabled) */}
+        {/* <section className="lg:col-span-8 bg-gradient-to-br from-indigo-600 to-purple-700 rounded-2xl p-6 text-white shadow-[0_4px_20px_rgba(0,0,0,0.1)] relative overflow-hidden flex flex-col justify-center">
           <div className="absolute -right-4 -top-4 opacity-10"><Sparkles className="w-48 h-48" /></div>
           <div className="flex items-center gap-2 mb-4 relative z-10">
             <Sparkles className="w-5 h-5 text-indigo-200" />
@@ -250,10 +239,10 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
               {aiInsight || "Keep studying to generate personalized AI insights!"}
             </p>
           )}
-        </section>
+        </section> */}
 
         {/* Weak Words */}
-        <section className="lg:col-span-4 bg-white dark:bg-[#191c1e] p-6 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-rose-100 dark:border-rose-900/30 flex flex-col">
+        <section className="lg:col-span-12 bg-white dark:bg-[#191c1e] p-6 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.05)] border border-rose-100 dark:border-rose-900/30 flex flex-col">
           <div className="flex justify-between items-center mb-4">
             <div className="flex items-center gap-2 text-rose-600">
               <AlertTriangle className="w-5 h-5" />

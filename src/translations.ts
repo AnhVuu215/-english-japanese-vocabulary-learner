@@ -1,0 +1,127 @@
+export const translations = {
+  vi: {
+    settings: {
+      title: "Cài đặt",
+      profile: "Hồ sơ",
+      displayName: "Tên hiển thị",
+      uiLanguage: "Ngôn ngữ giao diện",
+      learningPrefs: "Tùy chỉnh Học tập",
+      dailyGoal: "Mục tiêu Hàng ngày",
+      wordsPerDay: "từ/ngày",
+      autoPlay: "Tự động Phát âm",
+      autoPlayDesc: "Phát âm thanh ngay khi thẻ từ vựng hiện ra",
+      strictMode: "Kiểm tra Khắt khe",
+      strictModeDesc: "Yêu cầu nhập liệu chính xác để xác nhận thuộc từ",
+      notifications: "Thông báo",
+      reminderTime: "Giờ nhắc học",
+      reminderDesc: "Nhắc nhở học tập hàng ngày vào lúc",
+      streakWarning: "Cảnh báo mất Streak",
+      streakDesc: "Thông báo khẩn cấp nếu chưa hoàn thành mục tiêu ngày",
+      appearance: "Giao diện",
+      darkMode: "Chế độ tối",
+      darkModeDesc: "Giảm mỏi mắt trong môi trường thiếu sáng",
+      reduceMotion: "Giảm hiệu ứng",
+      reduceMotionDesc: "Tắt bớt hiệu ứng chuyển động khi sử dụng",
+      dataManagement: "Quản lý Dữ liệu",
+      importCsv: "Nhập CSV",
+      exportCsv: "Xuất CSV",
+      dangerZone: "Vùng Nguy hiểm",
+      resetProgress: "Đặt lại Tiến độ",
+      resetDesc: "Xóa dữ liệu học tập nhưng giữ lại danh sách từ vựng",
+      resetBtn: "Đặt lại",
+      deleteAll: "Xóa toàn bộ Dữ liệu",
+      deleteAllDesc: "Hành động này không thể hoàn tác.",
+      deleteAllBtn: "Xóa Hết",
+      saveChanges: "Lưu thay đổi",
+      confirmReset: "Bạn có chắc chắn muốn đặt lại toàn bộ tiến độ học tập? (Danh sách từ vựng vẫn được giữ nguyên)",
+      confirmDelete: "CẢNH BÁO: Bạn sẽ mất toàn bộ dữ liệu (từ vựng, thẻ, tiến độ). Hành động này KHÔNG THỂ HOÀN TÁC. Bạn chắc chắn chứ?",
+      successReset: "Đã đặt lại tiến độ học tập thành công!",
+      successDelete: "Đã xóa toàn bộ dữ liệu thành công!",
+      errorGeneric: "Đã xảy ra lỗi.",
+      importSuccess: "Đã nhập thành công {count} từ vựng!"
+    },
+    nav: {
+      dashboard: "Bảng điều khiển",
+      planner: "Lịch học",
+      library: "Thư viện",
+      flashcards: "Thẻ ghi nhớ",
+      progress: "Tiến độ",
+      settings: "Cài đặt",
+      studySessions: "Phiên học",
+      dailyGoal: "Mục tiêu: {count} từ",
+      startSession: "Bắt đầu học",
+      searchLibrary: "Tìm kiếm thư viện...",
+      sessionProgress: "Tiến độ bài học"
+    }
+  },
+  en: {
+    settings: {
+      title: "Settings",
+      profile: "Profile",
+      displayName: "Display Name",
+      uiLanguage: "UI Language",
+      learningPrefs: "Learning Preferences",
+      dailyGoal: "Daily Goal",
+      wordsPerDay: "words/day",
+      autoPlay: "Auto-play Audio",
+      autoPlayDesc: "Play audio automatically when card is shown",
+      strictMode: "Strict Mode",
+      strictModeDesc: "Require exact typing to mark word as mastered",
+      notifications: "Notifications",
+      reminderTime: "Study Reminder",
+      reminderDesc: "Daily study reminder time",
+      streakWarning: "Streak Warning",
+      streakDesc: "Urgent notification if daily goal is not met",
+      appearance: "Appearance",
+      darkMode: "Dark Mode",
+      darkModeDesc: "Reduce eye strain in low-light environments",
+      reduceMotion: "Reduce Motion",
+      reduceMotionDesc: "Disable UI animations",
+      dataManagement: "Data Management",
+      importCsv: "Import CSV",
+      exportCsv: "Export CSV",
+      dangerZone: "Danger Zone",
+      resetProgress: "Reset Progress",
+      resetDesc: "Clear study data but keep vocabulary lists",
+      resetBtn: "Reset",
+      deleteAll: "Delete All Data",
+      deleteAllDesc: "This action cannot be undone.",
+      deleteAllBtn: "Delete All",
+      saveChanges: "Save Changes",
+      confirmReset: "Are you sure you want to reset all study progress? (Vocabulary will be kept)",
+      confirmDelete: "WARNING: You will lose ALL data (words, decks, progress). This cannot be undone. Are you sure?",
+      successReset: "Study progress reset successfully!",
+      successDelete: "All data deleted successfully!",
+      errorGeneric: "An error occurred.",
+      importSuccess: "Successfully imported {count} words!"
+    },
+    nav: {
+      dashboard: "Dashboard",
+      planner: "Planner",
+      library: "Library",
+      flashcards: "Flashcards",
+      progress: "Progress",
+      settings: "Settings",
+      studySessions: "Study Sessions",
+      dailyGoal: "Daily Goal: {count} words",
+      startSession: "Start Session",
+      searchLibrary: "Search library...",
+      sessionProgress: "Session Progress"
+    }
+  }
+};
+
+export type Language = 'vi' | 'en';
+
+export const useTranslation = (lang: Language) => {
+  const t = (key: string) => {
+    const keys = key.split('.');
+    let value: any = translations[lang];
+    for (const k of keys) {
+      if (value[k] === undefined) return key;
+      value = value[k];
+    }
+    return value;
+  };
+  return { t };
+};

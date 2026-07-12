@@ -159,7 +159,8 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
           </div>
         </div>
 
-        <div className="bg-indigo-600 text-white rounded-2xl p-8 relative overflow-hidden shadow-xl flex flex-col justify-between group">
+        {/* Smart Import Section Temporarily Disabled */}
+        {/* <div className="bg-indigo-600 text-white rounded-2xl p-8 relative overflow-hidden shadow-xl flex flex-col justify-between group">
           <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-2xl group-hover:bg-white/20 transition-all duration-500"></div>
           <div>
             <Lightbulb className="w-10 h-10 mb-6 text-indigo-200" />
@@ -170,7 +171,7 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
             Try Smart Import
             <ArrowRight className="w-4 h-4" />
           </button>
-        </div>
+        </div> */}
       </section>
 
     </div>
