@@ -15,6 +15,9 @@
 3. (Tuỳ chọn) Nạp bộ 3000 từ tiếng Anh thông dụng: `npm run seed`
 4. Chạy dev: `npm run dev` → http://localhost:3000
 
+> **Bảo mật:** API không có đăng nhập, nên server mặc định chỉ nghe trên `127.0.0.1` (chỉ máy này truy cập được).
+> Muốn mở cho thiết bị khác trong mạng (ví dụ điện thoại), đặt `HOST=0.0.0.0` trong `.env` — chỉ làm vậy trên mạng tin cậy.
+
 ## Scripts
 
 | Lệnh | Mô tả |
@@ -29,7 +32,9 @@
 ## Cấu trúc
 
 ```
-server.ts            API Express (decks, words, study, stats, settings, AI)
+server.ts            Khởi động Express: body limit, rate limit AI, gắn router, Vite/static
+server/routes/       Route theo nhóm (vocab, study, plans, stats, settings, notifications, resources, ai)
+server/lib/          Kiểm tra dữ liệu (zod), chống SSRF + rate limit, client Gemini, helper
 database/            Kết nối MongoDB và các model Mongoose
 utils/srs.ts         Thuật toán lặp lại ngắt quãng (SM-2 biến thể)
 shared/date.ts       Xử lý ngày theo giờ địa phương (dùng chung server/client)
