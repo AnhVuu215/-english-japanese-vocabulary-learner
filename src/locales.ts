@@ -349,6 +349,10 @@ export const viExtra = {
     updateWordFailed: "Không thể cập nhật từ: {error}",
     deleteWordFailed: "Không thể xóa từ: {error}",
     saveResultsFailed: "Không lưu được kết quả học: {error}",
+    resultsQueued: "Không kết nối được máy chủ. Kết quả học đã được lưu tạm và sẽ tự đồng bộ khi có mạng.",
+    resultsRejected: "Máy chủ từ chối kết quả học: {error}",
+    offline: "Bạn đang offline — đang hiển thị dữ liệu đã lưu, kết quả học sẽ đồng bộ khi có mạng.",
+    pendingSynced: "Đã đồng bộ {count} phiên học lưu tạm.",
   },
 };
 
@@ -701,5 +705,9 @@ export const enExtra = {
     updateWordFailed: "Could not update the word: {error}",
     deleteWordFailed: "Could not delete the word: {error}",
     saveResultsFailed: "Could not save study results: {error}",
+    resultsQueued: "Could not reach the server. Your results were saved and will sync automatically when you are back online.",
+    resultsRejected: "The server rejected the study results: {error}",
+    offline: "You are offline — showing saved data; study results will sync when you reconnect.",
+    pendingSynced: "Synced {count} saved study session(s).",
   },
 };

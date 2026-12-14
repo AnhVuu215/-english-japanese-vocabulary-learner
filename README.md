@@ -24,6 +24,16 @@
 
 Trước mỗi thao tác phá huỷ (khôi phục, đặt lại tiến độ, xoá toàn bộ), server tự lưu snapshot vào `backups/` (giữ 10 bản mới nhất, không commit lên git). Có thể khôi phục lại từ các file này bằng chính nút "Khôi phục từ file".
 
+## Cài như ứng dụng (PWA) và học offline
+
+Bản production (`npm run build && npm start`) là một PWA: trên Chrome/Edge bấm biểu tượng **Cài đặt** ở thanh địa chỉ để mở như ứng dụng riêng.
+
+- Giao diện và dữ liệu đã tải được lưu cache: mất kết nối với máy chủ vẫn mở app, xem bộ thẻ và **học tiếp** (phiên học được tạo từ dữ liệu đã cache).
+- Kết quả học khi offline được lưu tạm trên trình duyệt và tự đồng bộ khi máy chủ hoạt động lại (lúc mở app, khi có mạng, và mỗi phút).
+- Tính năng AI, tra từ điển và sao lưu cần kết nối.
+- Trình duyệt chỉ cho phép PWA trên `localhost` hoặc HTTPS. Mở từ điện thoại qua `http://<IP-LAN>` sẽ dùng được web nhưng **không cài được PWA** — cần đặt app sau HTTPS (reverse proxy, tunnel...).
+- Service worker chỉ chạy ở bản production, không chạy khi `npm run dev`.
+
 ## Scripts
 
 | Lệnh | Mô tả |
@@ -34,6 +44,7 @@ Trước mỗi thao tác phá huỷ (khôi phục, đặt lại tiến độ, xo
 | `npm run lint` | Kiểm tra kiểu (`tsc --noEmit`) |
 | `npm test` | Unit test (SRS, xử lý ngày) |
 | `npm run seed` | Nạp deck 3000 từ tiếng Anh |
+| `npm run icons` | Tạo lại icon PWA trong `public/icons/` |
 
 ## Cấu trúc
 
@@ -45,7 +56,8 @@ database/            Kết nối MongoDB và các model Mongoose
 utils/srs.ts         Thuật toán lặp lại ngắt quãng (SM-2 biến thể)
 shared/date.ts       Xử lý ngày theo giờ địa phương (dùng chung server/client)
 tests/               Unit test (node:test qua tsx)
-src/                 Frontend React (App.tsx + components/)
+src/                 Frontend React (App.tsx + components/), i18n (translations.ts, locales.ts)
+public/              manifest, service worker (sw.js), icon PWA
 seed_words.ts        Script nạp dữ liệu mẫu
 artifacts/           Ghi chú kế hoạch tính năng
 ```

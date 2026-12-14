@@ -15,6 +15,7 @@ import DeckView from "./components/DeckView";
 import { LanguageProvider } from "./i18n";
 import { translate, type TranslateParams } from "./translations";
 import { WORDS_CHANGED_EVENT } from "./events";
+import { queuePending, flushPending, sendResults, loadPending } from "./pendingResults";
 
 export default function App() {
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -105,6 +106,37 @@ export default function App() {
       localStorage.setItem("lexisflow_stats", JSON.stringify(defaultStats));
     }
   }, []);
+  // Online/offline banner, and delivery of study results saved while offline.
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const sync = async () => {
+      const sent = await flushPending();
+      if (sent > 0) {
+        setNotice(tr("app.pendingSynced", { count: sent }));
+        window.dispatchEvent(new Event(WORDS_CHANGED_EVENT));
+        fetchStudyLogs();
+      }
+    };
+    const goOnline = () => { setIsOnline(true); sync(); };
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    sync();
+    // If only the server was down, the browser never fires "online": retry queued results every minute.
+    const retry = setInterval(() => { if (loadPending().length) sync(); }, 60_000);
+    return () => {
+      clearInterval(retry);
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   // Other components (e.g. the floating dictionary) announce word changes this way.
   useEffect(() => {
     const refresh = async () => {
@@ -157,6 +189,22 @@ export default function App() {
     }
   };
 
+  // Same selection rule as GET /api/study/session, applied to the words already in memory.
+  // Offline it cannot know how many new words were introduced today, so it uses the full daily quota.
+  const buildOfflineBatch = (deckId: string): Word[] => {
+    const now = Date.now();
+    const pool = deckId ? words.filter(w => w.deckId === deckId) : words;
+    const due = pool
+      .filter(w => w.status !== "new" && new Date(w.nextReviewDate).getTime() <= now)
+      .sort((a, b) => new Date(a.nextReviewDate).getTime() - new Date(b.nextReviewDate).getTime())
+      .slice(0, 50);
+    const fresh = pool
+      .filter(w => w.status === "new")
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+      .slice(0, settings.newWordsPerDay ?? 10);
+    return [...due, ...fresh];
+  };
+
   // deckId "" = study across all decks. The session key also names the autosave slot.
   const handleStartStudy = async (deckId: string) => {
     const sessionKey = deckId || "all";
@@ -197,8 +245,16 @@ export default function App() {
         alert(tr("app.loadSessionFailed", { error: `${res.status} ${text}` }));
       }
     } catch (error: any) {
-      alert(tr("app.loadSessionFailed", { error: error.message }));
-      console.error("Failed to fetch study session", error);
+      // Server unreachable: build the batch from the words already loaded (possibly from the offline cache).
+      const batch = buildOfflineBatch(deckId);
+      if (batch.length === 0) {
+        alert(tr("app.loadSessionFailed", { error: error.message }));
+        return;
+      }
+      setInitialSessionState(null);
+      setSessionWords(batch);
+      setSelectedDeckId(sessionKey);
+      setActiveView("study-session");
     }
   };
 
@@ -292,19 +348,16 @@ export default function App() {
       localStorage.removeItem(`study_session_${selectedDeckId}`);
     }
 
-    // Send API requests to update SRS on backend
+    // Send results; if the server is unreachable, keep them and retry later instead of losing them.
     try {
-      const res = await fetch("/api/study-results", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results })
-      });
-      
-      if (!res.ok) {
-        const errorText = await res.text();
-        alert(tr("app.saveResultsFailed", { error: errorText }));
+      const outcome = await sendResults(results);
+      if (outcome === "retry") {
+        queuePending(results);
+        alert(tr("app.resultsQueued"));
+      } else if (outcome === "rejected") {
+        alert(tr("app.resultsRejected", { error: "400" }));
       }
-      
+
       // Refresh words and dashboard from DB to reflect updated SRS stats
       const [wordsRes, dashboardRes] = await Promise.all([
         fetch("/api/words"),
@@ -415,6 +468,16 @@ export default function App() {
       studyProgress={activeView === "study-session" ? studyProgress : undefined}
       settings={settings}
     >
+      {!isOnline && (
+        <div role="status" className="mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-bold">
+          {tr("app.offline")}
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold">
+          {notice}
+        </div>
+      )}
       {renderContent()}
     </Layout>
     </LanguageProvider>
