@@ -16,4 +16,7 @@ const ReviewHistorySchema: Schema = new Schema({
   timeTakenMs: { type: Number, required: true },
 });
 
+// ISO-8601 UTC strings sort chronologically, so range queries on this index work.
+ReviewHistorySchema.index({ timestamp: 1 });
+
 export default (mongoose.models.ReviewHistory as mongoose.Model<IReviewHistory>) || mongoose.model<IReviewHistory>("ReviewHistory", ReviewHistorySchema);

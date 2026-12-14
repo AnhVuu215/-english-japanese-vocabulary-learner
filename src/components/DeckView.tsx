@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { startOfDay } from "../../shared/date";
 
 interface DeckViewProps {
   deck: Deck;
@@ -81,11 +82,14 @@ export default function DeckView({
   const [explainingWordId, setExplainingWordId] = useState<string | null>(null);
   const [wordExplanation, setWordExplanation] = useState<{ [id: string]: string }>({});
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  // Same rule as the server: a word is due once its review time has passed (new words are not "due").
+  const now = Date.now();
+  const isDue = (w: Word) => w.status !== "new" && new Date(w.nextReviewDate).getTime() <= now;
+  const daysUntil = (w: Word) => Math.ceil((startOfDay(new Date(w.nextReviewDate)).getTime() - startOfDay().getTime()) / 86400000);
 
   // Specific deck calculations
   const deckWords = words.filter(w => w.deckId === deck.id);
-  const dueWords = deckWords.filter(w => w.nextReviewDate <= todayStr);
+  const dueWords = deckWords.filter(isDue);
   const masteredWords = deckWords.filter(w => w.status === "mastered");
 
   let filteredWords = deckWords.filter(w => 
@@ -94,7 +98,7 @@ export default function DeckView({
   );
   
   if (filterType === "favorites") filteredWords = filteredWords.filter(w => w.isFavorite);
-  if (filterType === "due") filteredWords = filteredWords.filter(w => w.nextReviewDate <= todayStr);
+  if (filterType === "due") filteredWords = filteredWords.filter(isDue);
   
   filteredWords.sort((a, b) => {
     if (sortBy === "newest") return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -928,10 +932,12 @@ export default function DeckView({
                         <div className="space-y-1 bg-white p-4 rounded-2xl border border-slate-100">
                           <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Lịch ôn kế tiếp (SRS)</span>
                           <p className="font-bold text-slate-600">
-                            {word.nextReviewDate <= todayStr ? (
+                            {word.status === "new" ? (
+                              <span className="text-slate-500 font-black">Từ mới, chưa học</span>
+                            ) : isDue(word) ? (
                               <span className="text-indigo-600 font-black">Cần ôn tập ngay hôm nay</span>
                             ) : (
-                              `Ôn tập sau ${Math.ceil((new Date(word.nextReviewDate).getTime() - new Date(todayStr).getTime()) / (1000 * 3600 * 24))} ngày (${word.nextReviewDate})`
+                              `Ôn tập sau ${daysUntil(word)} ngày (${new Date(word.nextReviewDate).toLocaleDateString("vi-VN")})`
                             )}
                           </p>
                         </div>

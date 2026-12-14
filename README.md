@@ -23,6 +23,7 @@
 | `npm run build` | Build frontend vào `dist/` và bundle server thành `dist/server.cjs` |
 | `npm start` | Chạy bản build |
 | `npm run lint` | Kiểm tra kiểu (`tsc --noEmit`) |
+| `npm test` | Unit test (SRS, xử lý ngày) |
 | `npm run seed` | Nạp deck 3000 từ tiếng Anh |
 
 ## Cấu trúc
@@ -31,6 +32,8 @@
 server.ts            API Express (decks, words, study, stats, settings, AI)
 database/            Kết nối MongoDB và các model Mongoose
 utils/srs.ts         Thuật toán lặp lại ngắt quãng (SM-2 biến thể)
+shared/date.ts       Xử lý ngày theo giờ địa phương (dùng chung server/client)
+tests/               Unit test (node:test qua tsx)
 src/                 Frontend React (App.tsx + components/)
 seed_words.ts        Script nạp dữ liệu mẫu
 artifacts/           Ghi chú kế hoạch tính năng

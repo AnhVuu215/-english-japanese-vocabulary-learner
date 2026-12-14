@@ -206,6 +206,26 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
             </div>
           </div>
 
+          <div className="space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <label htmlFor="newWordsPerDay" className="text-sm font-bold text-slate-700">{t('settings.newWordsPerDay')}</label>
+                <p className="text-[11px] text-slate-500 font-medium">{t('settings.newWordsPerDayDesc')}</p>
+              </div>
+              <span className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg text-[10px] font-black uppercase shrink-0">{localSettings.newWordsPerDay ?? 10} {t('settings.wordsPerDay')}</span>
+            </div>
+            <input
+              id="newWordsPerDay"
+              type="range"
+              min="0"
+              max="50"
+              step="5"
+              value={localSettings.newWordsPerDay ?? 10}
+              onChange={(e) => handleChange("newWordsPerDay", Number(e.target.value))}
+              className="w-full h-3 bg-slate-200 rounded-full appearance-none cursor-pointer accent-indigo-600"
+            />
+          </div>
+
           <div className="h-px bg-slate-100 w-full"></div>
 
           <div className="flex items-center justify-between">

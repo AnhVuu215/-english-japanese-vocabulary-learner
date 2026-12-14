@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Flame, AlertTriangle, Sparkles, X, Clock } from "lucide-react";
 import { LearningStats, Word, StudyLog } from "../types";
+import { toDateKey, fromDateKey } from "../../shared/date";
 
 interface ProgressProps {
   stats: LearningStats;
@@ -28,12 +29,12 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   let currentCheckDate = new Date(today);
-  const studiedToday = studyLogs.some(l => l.date === today.toISOString().split('T')[0] && l.totalReviews > 0);
+  const studiedToday = studyLogs.some(l => l.date === toDateKey(today) && l.totalReviews > 0);
   
   if (!studiedToday) currentCheckDate.setDate(currentCheckDate.getDate() - 1);
 
   while (true) {
-    const dateStr = currentCheckDate.toISOString().split('T')[0];
+    const dateStr = toDateKey(currentCheckDate);
     if (studyLogs.some(l => l.date === dateStr && l.totalReviews > 0)) {
       calculatedStreak++;
       currentCheckDate.setDate(currentCheckDate.getDate() - 1);
@@ -75,7 +76,7 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (6 - i));
-    return d.toISOString().split("T")[0];
+    return toDateKey(d);
   });
   
   const retentionData = last7Days.map(date => {
@@ -83,7 +84,7 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
     const total = log?.totalReviews || 0;
     const correct = log?.correctReviews || 0;
     const rate = total > 0 ? (correct / total) * 100 : 0;
-    const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "short" });
+    const dayName = fromDateKey(date).toLocaleDateString("en-US", { weekday: "short" });
     return { day: dayName, rate, total };
   });
 
@@ -95,7 +96,7 @@ export default function Progress({ stats, words, studyLogs }: ProgressProps) {
       const daysAgo = (weeks - 1 - wIdx) * 7 + (6 - dIdx);
       const d = new Date();
       d.setDate(d.getDate() - daysAgo);
-      const dateStr = d.toISOString().split("T")[0];
+      const dateStr = toDateKey(d);
       const log = studyLogs.find(l => l.date === dateStr);
       
       let level = 0;

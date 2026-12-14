@@ -43,7 +43,7 @@ export default function Sidebar({ activeView, setActiveView, onStartSession, set
             key={item.id}
             onClick={() => setActiveView(item.id)}
             className={`w-full flex items-center space-x-3 px-4 py-3.5 rounded-xl font-bold transition-all cursor-pointer ${
-              activeView === item.id || (activeView === "study-session" && item.id === "planner")
+              activeView === item.id || (activeView === "study-session" && item.id === "planner") || (activeView === "deck-view" && item.id === "flashcards")
                 ? "bg-indigo-600 text-white shadow-md"
                 : "text-slate-500 hover:bg-slate-100/80 hover:text-indigo-600"
             }`}

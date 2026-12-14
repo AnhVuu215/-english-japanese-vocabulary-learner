@@ -19,6 +19,7 @@ export interface IWord extends Document {
   createdAt: Date;
   isFavorite: boolean;
   imageUrl?: string;
+  firstReviewedAt?: Date;
 }
 
 const WordSchema: Schema = new Schema({
@@ -38,6 +39,8 @@ const WordSchema: Schema = new Schema({
   status: { type: String, enum: ['new', 'learning', 'familiar', 'mastered'], default: 'new' },
   createdAt: { type: Date, default: Date.now },
   isFavorite: { type: Boolean, default: false },
+  // Set on the first review; used to cap how many new words are introduced per day.
+  firstReviewedAt: { type: Date },
   imageUrl: {
     type: String
   },
@@ -50,5 +53,8 @@ const WordSchema: Schema = new Schema({
     default: []
   }
 }, { timestamps: true });
+
+WordSchema.index({ deckId: 1, status: 1, nextReviewDate: 1 });
+WordSchema.index({ firstReviewedAt: 1 });
 
 export default (mongoose.models.Word as mongoose.Model<IWord>) || mongoose.model<IWord>('Word', WordSchema);

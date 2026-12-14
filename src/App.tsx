@@ -11,6 +11,7 @@ import Settings from "./components/Settings";
 import SmartImport from "./components/SmartImport";
 import Planner from "./components/Planner";
 import Notifications from "./components/Notifications";
+import DeckView from "./components/DeckView";
 
 export default function App() {
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -30,6 +31,7 @@ export default function App() {
     displayName: "Alex",
     uiLanguage: "vi",
     dailyGoal: 30,
+    newWordsPerDay: 10,
     autoPlayAudio: false,
     strictMode: true,
     aiLevel: "basic",
@@ -39,7 +41,9 @@ export default function App() {
     reduceMotion: false
   });
 
-  const [activeView, setActiveView] = useState<"dashboard" | "planner" | "library" | "flashcards" | "progress" | "create-deck" | "study-session" | "settings" | "smart-import" | "notifications">("dashboard");
+  const [activeView, setActiveView] = useState<"dashboard" | "planner" | "library" | "flashcards" | "progress" | "create-deck" | "study-session" | "settings" | "smart-import" | "notifications" | "deck-view">("dashboard");
+  const [viewingDeckId, setViewingDeckId] = useState<string | null>(null);
+  const [isGeneratingMore, setIsGeneratingMore] = useState(false);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const [sessionWords, setSessionWords] = useState<Word[]>([]);
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
@@ -133,34 +137,40 @@ export default function App() {
     }
   };
 
+  // deckId "" = study across all decks. The session key also names the autosave slot.
   const handleStartStudy = async (deckId: string) => {
-    if (!deckId && decks.length > 0) deckId = decks[0].id;
-    if (!deckId) return;
-    
-    const savedJSON = localStorage.getItem(`study_session_${deckId}`);
+    const sessionKey = deckId || "all";
+
+    const savedJSON = localStorage.getItem(`study_session_${sessionKey}`);
     if (savedJSON) {
       if (window.confirm("Bạn có một phiên học đang dang dở. Bạn có muốn tiếp tục học tiếp không? (Chọn OK để học tiếp, Cancel để bắt đầu mẻ mới)")) {
         try {
           const savedSession = JSON.parse(savedJSON);
           setSessionWords(savedSession.wordsToStudy);
           setInitialSessionState({ currentIndex: savedSession.currentIndex, sessionResults: savedSession.sessionResults });
-          setSelectedDeckId(deckId);
+          setSelectedDeckId(sessionKey);
           setActiveView("study-session");
           return;
         } catch (e) {
-          localStorage.removeItem(`study_session_${deckId}`);
+          localStorage.removeItem(`study_session_${sessionKey}`);
         }
       } else {
-        localStorage.removeItem(`study_session_${deckId}`);
+        localStorage.removeItem(`study_session_${sessionKey}`);
       }
     }
 
     try {
-      const res = await fetch(`/api/study/session?deckId=${deckId}`);
+      const query = deckId ? `?deckId=${encodeURIComponent(deckId)}` : "";
+      const res = await fetch(`/api/study/session${query}`);
       if (res.ok) {
         const batch = await res.json();
+        if (batch.length === 0) {
+          alert("Hôm nay không còn từ nào cần ôn và đã hết hạn mức từ mới. Quay lại vào ngày mai nhé!");
+          return;
+        }
+        setInitialSessionState(null);
         setSessionWords(batch.map((w: any) => ({ ...w, id: w._id })));
-        setSelectedDeckId(deckId);
+        setSelectedDeckId(sessionKey);
         setActiveView("study-session");
       } else {
         const text = await res.text();
@@ -169,6 +179,84 @@ export default function App() {
     } catch (error: any) {
       alert(`Fetch Error: ${error.message}`);
       console.error("Failed to fetch study session", error);
+    }
+  };
+
+  // --- Deck detail (word management) ---
+  const refreshDashboard = async () => {
+    const res = await fetch("/api/dashboard");
+    if (res.ok) setDashboardData(await res.json());
+  };
+
+  const handleOpenDeck = (deckId: string) => {
+    setViewingDeckId(deckId);
+    setActiveView("deck-view");
+  };
+
+  const handleAddWord = async (wordData: Partial<Word>) => {
+    if (!viewingDeckId) return;
+    const res = await fetch("/api/words", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...wordData, deckId: viewingDeckId })
+    });
+    if (!res.ok) {
+      alert("Không thể thêm từ: " + (await res.text()));
+      return;
+    }
+    const saved = await res.json();
+    setWords(prev => [{ ...saved, id: saved._id }, ...prev]);
+    refreshDashboard();
+  };
+
+  const handleUpdateWord = async (wordId: string, updatedData: Partial<Word>) => {
+    const res = await fetch(`/api/words/${wordId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updatedData)
+    });
+    if (!res.ok) {
+      alert("Không thể cập nhật từ: " + (await res.text()));
+      return;
+    }
+    const saved = await res.json();
+    setWords(prev => prev.map(w => (w.id === wordId ? { ...saved, id: saved._id } : w)));
+  };
+
+  const handleDeleteWord = async (wordId: string) => {
+    const res = await fetch(`/api/words/${wordId}`, { method: "DELETE" });
+    if (!res.ok) {
+      alert("Không thể xóa từ: " + (await res.text()));
+      return;
+    }
+    setWords(prev => prev.filter(w => w.id !== wordId));
+    refreshDashboard();
+  };
+
+  const handleGenerateMoreAiWords = async (subtopic: string) => {
+    const deck = decks.find(d => d.id === viewingDeckId);
+    if (!deck) return;
+    setIsGeneratingMore(true);
+    try {
+      const genRes = await fetch("/api/ai/generate-deck", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic: `${deck.name}: ${subtopic}`, language: deck.language, level: settings.aiLevel })
+      });
+      const generated = await genRes.json();
+      if (!genRes.ok) throw new Error(generated.error || "AI không phản hồi");
+
+      const addRes = await fetch(`/api/decks/${deck.id}/words`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ words: generated })
+      });
+      const inserted = await addRes.json();
+      if (!addRes.ok) throw new Error(inserted.error || "Không lưu được từ");
+      setWords(prev => [...inserted.map((w: any) => ({ ...w, id: w._id })), ...prev]);
+      refreshDashboard();
+    } finally {
+      setIsGeneratingMore(false);
     }
   };
 
@@ -245,7 +333,24 @@ export default function App() {
       case "library":
         return <Library resources={resources} onUploadClick={() => setActiveView("smart-import")} />;
       case "flashcards":
-        return <Flashcards decks={decks} words={words} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleStartStudy} onStartStudy={handleStartStudy} />;
+        return <Flashcards decks={decks} words={words} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleOpenDeck} onStartStudy={handleStartStudy} />;
+      case "deck-view": {
+        const deck = decks.find(d => d.id === viewingDeckId);
+        if (!deck) return <Flashcards decks={decks} words={words} onCreateDeck={() => setActiveView("create-deck")} onSelectDeck={handleOpenDeck} onStartStudy={handleStartStudy} />;
+        return (
+          <DeckView
+            deck={deck}
+            words={words}
+            onBack={() => setActiveView("flashcards")}
+            onAddWord={handleAddWord}
+            onUpdateWord={handleUpdateWord}
+            onDeleteWord={handleDeleteWord}
+            onStartStudySession={() => handleStartStudy(deck.id)}
+            onGenerateMoreAiWords={handleGenerateMoreAiWords}
+            isGeneratingMore={isGeneratingMore}
+          />
+        );
+      }
       case "progress":
         return <Progress stats={stats} words={words} studyLogs={studyLogs} />;
       case "settings":

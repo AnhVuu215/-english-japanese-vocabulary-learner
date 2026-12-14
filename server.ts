@@ -35,7 +35,31 @@ import ReviewHistory from "./database/models/ReviewHistory";
 import Resource from "./database/models/Resource";
 import Notification from "./database/models/Notification";
 import StudyPlan from "./database/models/StudyPlan";
-import { calculateSrs } from "./utils/srs";
+import { calculateSrs, type Rating } from "./utils/srs";
+import { toDateKey, dayRange, addDaysToKey, fromDateKey, startOfDay } from "./shared/date";
+
+// Fields a client may set on a word. SRS state is only changed by /api/study-results.
+const EDITABLE_WORD_FIELDS = [
+  "word", "pronunciation", "definition", "partOfSpeech", "sampleSentence",
+  "sampleSentenceTranslation", "isFavorite", "imageUrl", "synonyms", "antonyms",
+] as const;
+
+function pickWordFields(body: any): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of EDITABLE_WORD_FIELDS) {
+    if (body?.[key] !== undefined) out[key] = body[key];
+  }
+  return out;
+}
+
+/** Query for ReviewHistory rows of one local day (timestamps are ISO UTC strings). */
+function reviewsOnDay(dateKey: string) {
+  const { start, end } = dayRange(dateKey);
+  return { timestamp: { $gte: start.toISOString(), $lt: end.toISOString() } };
+}
+
+const SESSION_MAX_REVIEWS = 50;
+const RATINGS: Rating[] = ["again", "hard", "good", "easy"];
 
 // --- Dictionary API ---
 app.get("/api/dictionary/lookup", async (req, res) => {
@@ -146,6 +170,26 @@ app.delete("/api/decks/:id", async (req, res) => {
 
 
 
+// Add several words to an existing deck (AI "generate more", bulk add)
+app.post("/api/decks/:id/words", async (req, res) => {
+  try {
+    const deck = await Deck.findById(req.params.id);
+    if (!deck) {
+      res.status(404).json({ error: "Deck not found" });
+      return;
+    }
+    const words = Array.isArray(req.body.words) ? req.body.words : [];
+    const docs = words
+      .map(pickWordFields)
+      .filter((w: any) => typeof w.word === "string" && w.word.trim() && typeof w.definition === "string" && w.definition.trim())
+      .map((w: any) => ({ ...w, deckId: deck._id, language: deck.language, status: "new" }));
+    const inserted = docs.length ? await Word.insertMany(docs) : [];
+    res.status(201).json(inserted);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // --- CRUD API for Words ---
 
 
@@ -164,7 +208,13 @@ app.get("/api/words", async (req, res) => {
 // Create a new word
 app.post("/api/words", async (req, res) => {
   try {
-    const newWord = new Word(req.body);
+    const { deckId } = req.body;
+    const deck = deckId ? await Deck.findById(deckId) : null;
+    if (!deck) {
+      res.status(400).json({ error: "Invalid deckId" });
+      return;
+    }
+    const newWord = new Word({ ...pickWordFields(req.body), deckId: deck._id, language: deck.language, status: "new" });
     const savedWord = await newWord.save();
     res.status(201).json(savedWord);
   } catch (error: any) {
@@ -175,7 +225,11 @@ app.post("/api/words", async (req, res) => {
 // Update a word (e.g., SRS stats after review)
 app.put("/api/words/:id", async (req, res) => {
   try {
-    const updatedWord = await Word.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updatedWord = await Word.findByIdAndUpdate(req.params.id, { $set: pickWordFields(req.body) }, { new: true, runValidators: true });
+    if (!updatedWord) {
+      res.status(404).json({ error: "Word not found" });
+      return;
+    }
     res.json(updatedWord);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -194,32 +248,30 @@ app.delete("/api/words/:id", async (req, res) => {
 
 // --- Study Session APIs ---
 
+// Build a study batch: everything due (oldest first, capped) plus new words up to
+// the remaining daily new-word quota. Without deckId, draws from all decks.
 app.get("/api/study/session", async (req, res) => {
   try {
     const { deckId } = req.query;
-    if (!deckId) {
-      res.status(400).json({ error: "Missing deckId" });
-      return;
-    }
-    
+    const deckFilter = typeof deckId === "string" && deckId ? { deckId } : {};
     const now = new Date();
-    
-    // Get up to 20 due words
-    const dueWords = await Word.find({ 
-      deckId,
-      status: { $ne: 'new' },
-      nextReviewDate: { $lte: now }
-    }).limit(20);
-    
-    // Get up to 10 new words
-    const newWordsCount = 30 - dueWords.length;
-    const newWords = await Word.find({
-      deckId,
-      status: 'new'
-    }).limit(newWordsCount);
-    
-    const studyBatch = [...dueWords, ...newWords];
-    res.json(studyBatch);
+
+    const dueWords = await Word.find({
+      ...deckFilter,
+      status: { $ne: "new" },
+      nextReviewDate: { $lte: now },
+    }).sort({ nextReviewDate: 1 }).limit(SESSION_MAX_REVIEWS);
+
+    const settings = await Settings.findOne().lean();
+    const newPerDay = settings?.newWordsPerDay ?? 10;
+    const introducedToday = await Word.countDocuments({ firstReviewedAt: { $gte: startOfDay(now) } });
+    const newQuota = Math.max(0, newPerDay - introducedToday);
+
+    const newWords = newQuota > 0
+      ? await Word.find({ ...deckFilter, status: "new" }).sort({ createdAt: 1 }).limit(newQuota)
+      : [];
+
+    res.json([...dueWords, ...newWords]);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -236,56 +288,50 @@ app.post("/api/study-results", async (req, res) => {
     
     let totalReviews = 0;
     let correctReviews = 0;
+    const now = new Date();
 
+    // Sequential on purpose: a word rated "again" and re-asked later in the same
+    // session appears twice, and the second rating must build on the first.
     for (const r of results) {
-      totalReviews++;
-      if (r.rating === "hard" || r.rating === "good" || r.rating === "easy") {
-        correctReviews++;
-      }
-
+      if (!RATINGS.includes(r.rating)) continue;
       const word = await Word.findById(r.wordId);
       if (!word) continue;
 
-      // Backend SRS calculation
-      const currentReps = word.repetitions || 0;
-      const currentEf = word.easeFactor || 2.5;
-      const currentInterval = word.interval || 1;
-      
-      const srsCalc = calculateSrs(r.rating, currentReps, currentEf, currentInterval);
+      totalReviews++;
+      if (r.rating !== "again") correctReviews++;
 
-      await Word.findByIdAndUpdate(r.wordId, {
-        interval: srsCalc.interval,
-        repetitions: srsCalc.repetitions,
-        easeFactor: srsCalc.easeFactor,
-        nextReviewDate: srsCalc.nextReviewDate,
-        status: srsCalc.status
-      });
+      const srs = calculateSrs(r.rating, word, now);
+      word.interval = srs.interval;
+      word.repetitions = srs.repetitions;
+      word.easeFactor = srs.easeFactor;
+      word.nextReviewDate = srs.nextReviewDate;
+      word.status = srs.status;
+      if (!word.firstReviewedAt) word.firstReviewedAt = now;
+      await word.save();
 
-      // Log the review history
-      await new ReviewHistory({
-        wordId: r.wordId,
+      await ReviewHistory.create({
+        wordId: word._id,
         deckId: word.deckId,
-          rating: r.rating,
-          timestamp: new Date().toISOString(),
-        timeTakenMs: r.timeTakenMs || 0
-      }).save();
+        rating: r.rating,
+        timestamp: new Date().toISOString(),
+        timeTakenMs: Number(r.timeTakenMs) || 0,
+      });
     }
 
-    // Update StudyLog for today
-    const today = new Date().toISOString().split('T')[0];
     await StudyLog.findOneAndUpdate(
-      { date: today },
+      { date: toDateKey(now) },
       { $inc: { totalReviews, correctReviews } },
       { upsert: true, new: true }
     );
 
     // Create a progress report notification
-    if (results.length > 0) {
+    if (totalReviews > 0) {
+      const accuracy = Math.round((correctReviews / totalReviews) * 100);
       await Notification.create({
         title: "Study Session Completed",
-        message: `Great job! You just reviewed ${results.length} words. Accuracy: ${Math.round((correctReviews / results.length) * 100)}%`,
+        message: `Great job! You just reviewed ${totalReviews} cards. Accuracy: ${accuracy}%`,
         type: "report",
-        metadata: { progress: Math.round((correctReviews / results.length) * 100) }
+        metadata: { progress: accuracy }
       });
     }
 
@@ -329,22 +375,17 @@ app.get("/api/study-plans", async (req, res) => {
 app.post("/api/study-plans", async (req, res) => {
   try {
     const { recurrence, date, ...rest } = req.body;
-    const baseDate = new Date(date);
     const seriesId = recurrence !== 'none' ? Math.random().toString(36).substring(2, 15) : "";
     
     let plansToInsert = [];
     
     if (recurrence === 'daily') {
       for (let i = 0; i < 30; i++) {
-        const d = new Date(baseDate);
-        d.setDate(d.getDate() + i);
-        plansToInsert.push({ ...rest, recurrence, seriesId, date: d.toISOString().split('T')[0] });
+        plansToInsert.push({ ...rest, recurrence, seriesId, date: addDaysToKey(date, i) });
       }
     } else if (recurrence === 'weekly') {
       for (let i = 0; i < 12; i++) {
-        const d = new Date(baseDate);
-        d.setDate(d.getDate() + (i * 7));
-        plansToInsert.push({ ...rest, recurrence, seriesId, date: d.toISOString().split('T')[0] });
+        plansToInsert.push({ ...rest, recurrence, seriesId, date: addDaysToKey(date, i * 7) });
       }
     } else {
       plansToInsert.push({ ...rest, recurrence, date });
@@ -458,14 +499,18 @@ app.delete("/api/notifications/:id", async (req, res) => {
 app.get("/api/dashboard", async (req, res) => {
   try {
     const now = new Date();
-    const todayStr = now.toISOString().split("T")[0];
+    const todayStr = toDateKey(now);
 
-    // 1. Due & New Words globally
+    // 1. Due words, and how many new words the next session will introduce
     const dueWordsCount = await Word.countDocuments({
       status: { $ne: "new" },
       nextReviewDate: { $lte: now }
     });
-    const newWordsCount = await Word.countDocuments({ status: "new" });
+    const settings = await Settings.findOne().lean();
+    const introducedToday = await Word.countDocuments({ firstReviewedAt: { $gte: startOfDay(now) } });
+    const newQuota = Math.max(0, (settings?.newWordsPerDay ?? 10) - introducedToday);
+    const newWordsAvailable = await Word.countDocuments({ status: "new" });
+    const newWordsCount = Math.min(newQuota, newWordsAvailable);
 
     // 2. Weak Words
     const weakWords = await Word.find({
@@ -475,29 +520,15 @@ app.get("/api/dashboard", async (req, res) => {
       ]
     }).sort({ easeFactor: 1 }).limit(5);
 
-    // 3. Streak & Today Reviews (Optimized)
-    const logs = await StudyLog.find({ totalReviews: { $gt: 0 } }).sort({ date: -1 }).lean();
-    let streak = 0;
-    
-    const todayDate = new Date();
-    todayDate.setHours(0, 0, 0, 0);
-    let currentCheckDate = new Date(todayDate);
-    
+    // 3. Streak & Today Reviews
+    const logs = await StudyLog.find({ totalReviews: { $gt: 0 } }, { date: 1 }).lean();
     const logDates = new Set(logs.map((l: any) => l.date));
-    const studiedToday = logDates.has(todayStr);
-    
-    if (!studiedToday) {
-      currentCheckDate.setDate(currentCheckDate.getDate() - 1);
-    }
-
-    while (true) {
-      const dateStr = currentCheckDate.toISOString().split("T")[0];
-      if (logDates.has(dateStr)) {
-        streak++;
-        currentCheckDate.setDate(currentCheckDate.getDate() - 1);
-      } else {
-        break;
-      }
+    // A streak is still alive if today hasn't been studied yet but yesterday was.
+    let checkKey = logDates.has(todayStr) ? todayStr : addDaysToKey(todayStr, -1);
+    let streak = 0;
+    while (logDates.has(checkKey)) {
+      streak++;
+      checkKey = addDaysToKey(checkKey, -1);
     }
 
     const todayLog = await StudyLog.findOne({ date: todayStr }).lean();
@@ -530,29 +561,28 @@ app.get("/api/dashboard", async (req, res) => {
       };
     });
 
-    // 5. Calculate Retention & Time Spent for last 7 days
-    const last7Days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
-      return d.toISOString().split("T")[0]; // YYYY-MM-DD
-    });
-
-    const retentionData = [];
-    const timeSpentData = [];
-
-    for (const date of last7Days) {
-      const dayName = new Date(date).toLocaleDateString("en-US", { weekday: "short" });
-      
-      const log = await StudyLog.findOne({ date }).lean();
-      const totalReviewsLog = log ? (log as any).totalReviews : 0;
-      const correctReviewsLog = log ? (log as any).correctReviews : 0;
-      const rate = totalReviewsLog > 0 ? (correctReviewsLog / totalReviewsLog) * 100 : 0;
-      retentionData.push({ day: dayName, rate, total: totalReviewsLog });
-
-      const reviews = await ReviewHistory.find({ timestamp: { $regex: `^${date}` } }).lean();
-      const timeMs = reviews.reduce((acc, r: any) => acc + (r.timeTakenMs || 0), 0);
-      timeSpentData.push({ day: dayName, timeMs });
+    // 5. Retention & time spent for the last 7 local days (2 queries instead of 14)
+    const last7Days = Array.from({ length: 7 }, (_, i) => addDaysToKey(todayStr, i - 6));
+    const weekLogs = await StudyLog.find({ date: { $in: last7Days } }).lean();
+    const logByDate = new Map(weekLogs.map((l: any) => [l.date, l]));
+    const weekStart = dayRange(last7Days[0]).start.toISOString();
+    const weekReviews = await ReviewHistory.find({ timestamp: { $gte: weekStart } }, { timestamp: 1, timeTakenMs: 1 }).lean();
+    const timeByDate = new Map<string, number>();
+    for (const r of weekReviews) {
+      const key = toDateKey(new Date(r.timestamp));
+      timeByDate.set(key, (timeByDate.get(key) || 0) + (r.timeTakenMs || 0));
     }
+
+    const retentionData = last7Days.map((date) => {
+      const log: any = logByDate.get(date);
+      const total = log?.totalReviews || 0;
+      const rate = total > 0 ? (log.correctReviews / total) * 100 : 0;
+      return { day: fromDateKey(date).toLocaleDateString("en-US", { weekday: "short" }), rate, total };
+    });
+    const timeSpentData = last7Days.map((date) => ({
+      day: fromDateKey(date).toLocaleDateString("en-US", { weekday: "short" }),
+      timeMs: timeByDate.get(date) || 0,
+    }));
 
     res.json({
       streak,
@@ -587,8 +617,8 @@ app.get("/api/stats/heatmap", async (req, res) => {
     
     const heatmapLogs = await StudyLog.find({ 
       date: { 
-        $gte: gridStartDate.toISOString().split("T")[0],
-        $lte: gridEndDate.toISOString().split("T")[0]
+        $gte: toDateKey(gridStartDate),
+        $lte: toDateKey(gridEndDate)
       } 
     }).lean();
     
@@ -668,7 +698,11 @@ app.get("/api/stats/daily-details", async (req, res) => {
     }
     
     // Find all review histories starting with this date string
-    const reviews = await ReviewHistory.find({ timestamp: { $regex: `^${date}` } });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      res.status(400).json({ error: "Date must be YYYY-MM-DD" });
+      return;
+    }
+    const reviews = await ReviewHistory.find(reviewsOnDay(date)).sort({ timestamp: 1 });
     
     // Aggregate by wordId to count unique words studied, and get their ratings
     const wordIds = [...new Set(reviews.map(r => r.wordId.toString()))];

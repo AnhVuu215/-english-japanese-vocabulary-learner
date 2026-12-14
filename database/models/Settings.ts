@@ -4,6 +4,7 @@ export interface ISettings extends Document {
   displayName: string;
   uiLanguage: string;
   dailyGoal: number;
+  newWordsPerDay: number;
   autoPlayAudio: boolean;
   strictMode: boolean;
   aiLevel: string;
@@ -17,6 +18,7 @@ const SettingsSchema: Schema = new Schema({
   displayName: { type: String, default: "Alex" },
   uiLanguage: { type: String, default: "vi" },
   dailyGoal: { type: Number, default: 30 },
+  newWordsPerDay: { type: Number, default: 10, min: 0, max: 100 },
   autoPlayAudio: { type: Boolean, default: false },
   strictMode: { type: Boolean, default: true },
   aiLevel: { type: String, default: "basic" },

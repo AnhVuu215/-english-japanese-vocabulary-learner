@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar as CalendarIcon, Clock, MoreVertical, Plus, ChevronLeft, ChevronRight, Copy, Bell, CheckCircle2, CopyPlus, Play } from 'lucide-react';
 import { StudyPlan } from '../types';
+import { toDateKey, fromDateKey } from '../../shared/date';
 
 interface PlannerProps {
   onStartSession: () => void;
@@ -183,7 +184,7 @@ export default function Planner({ onStartSession }: PlannerProps) {
 
   const openAddModal = (dateStr?: string, timeStr?: string) => {
     setTitle('');
-    setPlanDate(dateStr || new Date().toISOString().split('T')[0]);
+    setPlanDate(dateStr || toDateKey(new Date()));
     setStartTime(timeStr || '09:00');
     setDurationMins(60);
     setGoal('');
@@ -299,7 +300,7 @@ export default function Planner({ onStartSession }: PlannerProps) {
 
   // --- Custom Picker Components ---
   const renderCustomDatePicker = () => {
-    const dDate = new Date(planDate);
+    const dDate = fromDateKey(planDate);
     const year = dDate.getFullYear();
     const month = dDate.getMonth();
     const firstDay = new Date(year, month, 1);
@@ -318,13 +319,13 @@ export default function Planner({ onStartSession }: PlannerProps) {
           <div className="flex gap-1">
             <button type="button" onClick={() => {
               const nd = new Date(year, month - 1, dDate.getDate());
-              setPlanDate(nd.toISOString().split('T')[0]);
+              setPlanDate(toDateKey(nd));
             }} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
               <ChevronLeft className="w-4 h-4 text-slate-500" />
             </button>
             <button type="button" onClick={() => {
               const nd = new Date(year, month + 1, dDate.getDate());
-              setPlanDate(nd.toISOString().split('T')[0]);
+              setPlanDate(toDateKey(nd));
             }} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
               <ChevronRight className="w-4 h-4 text-slate-500" />
             </button>
@@ -347,7 +348,7 @@ export default function Planner({ onStartSession }: PlannerProps) {
                 type="button"
                 onClick={() => {
                   const nd = new Date(year, month, d);
-                  setPlanDate(nd.toISOString().split('T')[0]);
+                  setPlanDate(toDateKey(nd));
                   setIsDatePickerOpen(false);
                 }}
                 className={`h-6 w-full rounded-full text-xs flex items-center justify-center transition-colors
@@ -690,7 +691,7 @@ export default function Planner({ onStartSession }: PlannerProps) {
                     onClick={() => { setIsDatePickerOpen(!isDatePickerOpen); setIsTimePickerOpen(false); }}
                     className="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 py-2.5 px-3 text-left text-slate-800 dark:text-slate-200 flex justify-between items-center"
                   >
-                    {new Date(planDate).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}
+                    {fromDateKey(planDate).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}
                     <CalendarIcon className="w-4 h-4 text-slate-400" />
                   </button>
                   {isDatePickerOpen && renderCustomDatePicker()}

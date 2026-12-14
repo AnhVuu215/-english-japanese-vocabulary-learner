@@ -10,6 +10,8 @@ const AUDIO_SOURCES = {
   foggy: "https://actions.google.com/sounds/v1/ambiences/barn_ambience.ogg"
 };
 
+const MAX_REQUEUES_PER_WORD = 3;
+
 interface FlashcardSessionProps {
   deckId?: string;
   initialState?: { currentIndex: number, sessionResults: any[] } | null;
@@ -41,8 +43,11 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
   const audioRef = useRef<HTMLAudioElement>(null);
   const startTimeRef = useRef<number>(Date.now());
 
-  const totalCards = wordsToStudy.length;
-  const activeWord = wordsToStudy[currentIndex];
+  // The queue grows when a card is rated "again": it is asked again at the end of the session.
+  // Autosave stores the grown queue as `wordsToStudy`, so a resumed session continues where it left off.
+  const [queue, setQueue] = useState<Word[]>(wordsToStudy);
+  const totalCards = queue.length;
+  const activeWord = queue[currentIndex];
 
   useEffect(() => {
     onUpdateProgress(currentIndex, totalCards);
@@ -50,14 +55,14 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
 
   // Auto-save logic
   useEffect(() => {
-    if (deckId && wordsToStudy.length > 0) {
+    if (deckId && queue.length > 0) {
       localStorage.setItem(`study_session_${deckId}`, JSON.stringify({
-        wordsToStudy,
+        wordsToStudy: queue,
         currentIndex,
         sessionResults
       }));
     }
-  }, [deckId, wordsToStudy, currentIndex, sessionResults]);
+  }, [deckId, queue, currentIndex, sessionResults]);
 
   useEffect(() => {
     setAiExplanation(null);
@@ -83,7 +88,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isFlipped, activeWord]);
+  }, [isFlipped, activeWord, currentIndex, queue]);
 
   useEffect(() => {
     let interval: any = null;
@@ -134,8 +139,17 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
     const timeTakenMs = Date.now() - startTimeRef.current;
     const newResult = { wordId: activeWord.id, rating, timeTakenMs };
     setSessionResults(prev => [...prev, newResult]);
-    
-    if (currentIndex < totalCards - 1) {
+
+    let nextTotal = totalCards;
+    if (rating === "again") {
+      const timesQueued = queue.filter(w => w.id === activeWord.id).length;
+      if (timesQueued <= MAX_REQUEUES_PER_WORD) {
+        setQueue(prev => [...prev, activeWord]);
+        nextTotal++;
+      }
+    }
+
+    if (currentIndex < nextTotal - 1) {
       setCurrentIndex(prev => prev + 1);
       setIsFlipped(false);
     } else {

@@ -22,6 +22,7 @@ export interface Word {
   imageUrl?: string;
   synonyms?: string[];
   antonyms?: string[];
+  firstReviewedAt?: string;
 }
 
 export interface Deck {
@@ -59,6 +60,7 @@ export interface UserSettings {
   displayName: string;
   uiLanguage: string;
   dailyGoal: number;
+  newWordsPerDay: number;
   autoPlayAudio: boolean;
   strictMode: boolean;
   aiLevel: string;
