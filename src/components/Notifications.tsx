@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState, useEffect } from 'react';
 import { Bell, Trophy, BookOpen, BarChart3, Info, ChevronDown, Filter, Clock, X } from 'lucide-react';
 import { Notification } from '../types';
@@ -7,6 +8,7 @@ interface NotificationsProps {
 }
 
 export default function Notifications({ onStartSession }: NotificationsProps) {
+  const { t, locale } = useI18n();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>('all');
@@ -67,23 +69,23 @@ export default function Notifications({ onStartSession }: NotificationsProps) {
 
   const todayNotifs = filteredNotifications.filter(n => new Date(n.createdAt).getTime() >= today);
   const yesterdayNotifs = filteredNotifications.filter(n => {
-    const t = new Date(n.createdAt).getTime();
-    return t >= yesterday && t < today;
+    const time = new Date(n.createdAt).getTime();
+    return time >= yesterday && time < today;
   });
   const earlierNotifs = filteredNotifications.filter(n => new Date(n.createdAt).getTime() < yesterday);
 
   const formatTime = (isoString: string) => {
     const d = new Date(isoString);
-    const timeFormatter = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    const timeFormatter = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
     
     if (d.getTime() >= today) {
       const diffHrs = Math.floor((now.getTime() - d.getTime()) / 3600000);
-      if (diffHrs === 0) return "Just now";
-      return `${diffHrs}h ago`;
+      if (diffHrs === 0) return t("notifications.justNow");
+      return t("notifications.hoursAgo", { count: diffHrs });
     } else if (d.getTime() >= yesterday) {
-      return `Yesterday, ${timeFormatter.format(d)}`;
+      return t("notifications.yesterdayAt", { time: timeFormatter.format(d) });
     } else {
-      return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(d);
+      return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(d);
     }
   };
 
@@ -109,10 +111,10 @@ export default function Notifications({ onStartSession }: NotificationsProps) {
           <Bell className="w-12 h-12 text-slate-300 dark:text-slate-600" />
         </div>
         <h2 className="text-2xl font-black text-slate-900 dark:text-white mb-2">
-          {filter === 'all' ? 'All Caught Up!' : 'No results found'}
+          {filter === 'all' ? t('notifications.allCaughtUp') : t('notifications.noResults')}
         </h2>
         <p className="text-slate-500 max-w-md">
-          {filter === 'all' ? 'You have no new notifications. Enjoy the rest of your day and keep up the great progress.' : 'Try selecting a different filter category to see your notifications.'}
+          {filter === 'all' ? t('notifications.allCaughtUpDesc') : t('notifications.noResultsDesc')}
         </p>
       </div>
     );
@@ -133,14 +135,14 @@ export default function Notifications({ onStartSession }: NotificationsProps) {
         </div>
         <div className="flex-1 w-full">
           <div className="flex justify-between items-start mb-1.5">
-            <h4 className="text-base md:text-lg text-slate-900 dark:text-white font-black pr-6">{n.title}</h4>
+            <h4 className="text-base md:text-lg text-slate-900 dark:text-white font-black pr-6">{n.metadata?.i18n ? t(n.metadata.i18n.title, n.metadata.i18n.params) : n.title}</h4>
             <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap">{formatTime(n.createdAt)}</span>
           </div>
-          <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">{n.message}</p>
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">{n.metadata?.i18n ? t(n.metadata.i18n.message, n.metadata.i18n.params) : n.message}</p>
           
           {n.type === 'reminder' && (
             <button onClick={(e) => { e.stopPropagation(); onStartSession(); }} className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 shadow-sm transition-colors active:scale-95">
-              Start Now
+              {t("notifications.startNow")}
             </button>
           )}
 
@@ -157,7 +159,7 @@ export default function Notifications({ onStartSession }: NotificationsProps) {
               <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden mb-2">
                 <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${n.metadata.progress}%` }}></div>
               </div>
-              <p className="font-bold text-[10px] text-slate-400 uppercase tracking-widest">{n.metadata.progress}% of weekly goal achieved</p>
+              <p className="font-bold text-[10px] text-slate-400 uppercase tracking-widest">{t(n.type === "report" ? "notifications.accuracy" : "notifications.weeklyGoal", { progress: n.metadata.progress })}</p>
             </>
           )}
         </div>
@@ -169,28 +171,28 @@ export default function Notifications({ onStartSession }: NotificationsProps) {
     <div className="max-w-4xl mx-auto w-full pb-20 md:pb-12 font-sans animate-in fade-in duration-300">
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
         <div>
-          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Notification Center</h1>
-          <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-1">Stay updated on your language journey.</p>
+          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{t("notifications.title")}</h1>
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-1">{t("notifications.subtitle")}</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="relative">
             <button onClick={() => setIsFilterOpen(!isFilterOpen)} className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl font-bold text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-colors">
               <Filter className="w-4 h-4 text-slate-400" />
-              Filter: {filter.charAt(0).toUpperCase() + filter.slice(1)}
+              {t("notifications.filterLabel", { name: t(`notifications.filter_${filter}`) })}
               <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isFilterOpen ? 'rotate-180' : ''}`} />
             </button>
             {isFilterOpen && (
               <div className="absolute top-full right-0 mt-2 w-48 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
                 {['all', 'reminders', 'achievements', 'updates'].map(f => (
                   <button key={f} onClick={() => { setFilter(f); setIsFilterOpen(false); }} className={`w-full text-left px-4 py-3 text-sm font-bold transition-colors border-b border-slate-100 dark:border-slate-800 last:border-b-0 ${filter === f ? 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
-                    {f.charAt(0).toUpperCase() + f.slice(1)}
+                    {t(`notifications.filter_${f}`)}
                   </button>
                 ))}
               </div>
             )}
           </div>
           <button onClick={handleClearAll} className="px-4 py-2 text-indigo-600 dark:text-indigo-400 font-bold text-sm hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-xl transition-colors active:scale-95">
-            Clear All
+            {t("notifications.clearAll")}
           </button>
         </div>
       </div>
@@ -198,21 +200,21 @@ export default function Notifications({ onStartSession }: NotificationsProps) {
       <div className="space-y-10">
         {todayNotifs.length > 0 && (
           <section>
-            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 px-2">Today</h3>
+            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 px-2">{t("notifications.today")}</h3>
             <div className="space-y-4">{todayNotifs.map(renderNotification)}</div>
           </section>
         )}
 
         {yesterdayNotifs.length > 0 && (
           <section>
-            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 px-2">Yesterday</h3>
+            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 px-2">{t("notifications.yesterday")}</h3>
             <div className="space-y-4">{yesterdayNotifs.map(renderNotification)}</div>
           </section>
         )}
 
         {earlierNotifs.length > 0 && (
           <section>
-            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 px-2">Earlier</h3>
+            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 px-2">{t("notifications.earlier")}</h3>
             <div className="space-y-4">{earlierNotifs.map(renderNotification)}</div>
           </section>
         )}

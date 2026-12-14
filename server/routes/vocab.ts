@@ -53,7 +53,10 @@ router.post("/api/decks", validateBody(schemas.createDeck), async (req, res) => 
       title: "New Vocabulary Pack Available",
       message: `Your new deck '${name}' has been created and is ready for study.`,
       type: "vocab",
-      metadata: { tags: [language || "english", isCustom ? "Custom" : "System"] }
+      metadata: {
+        tags: [language || "english", isCustom ? "Custom" : "System"],
+        i18n: { title: "notifications.title_deckCreated", message: "notifications.msg_deckCreated", params: { name } },
+      }
     });
 
     res.status(201).json(savedDeck);

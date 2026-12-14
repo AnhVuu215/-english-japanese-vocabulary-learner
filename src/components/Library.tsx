@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState } from "react";
 import { Search, SlidersHorizontal, FileText, Newspaper, Image as ImageIcon, Link2, MoreVertical, Calendar, Languages, BookOpen, UploadCloud } from "lucide-react";
 import { Resource } from "../types";
@@ -8,14 +9,15 @@ interface LibraryProps {
 }
 
 export default function Library({ resources, onUploadClick }: LibraryProps) {
+  const { t, locale } = useI18n();
   const [filter, setFilter] = useState<string>("All");
 
   const filters = [
-    { label: "All Resources", value: "All" },
-    { label: "PDFs", value: "pdf" },
-    { label: "News Articles", value: "article" },
-    { label: "Images", value: "image" },
-    { label: "Web Links", value: "link" }
+    { label: t("library.filterAll"), value: "All" },
+    { label: t("library.filterPdf"), value: "pdf" },
+    { label: t("library.filterArticle"), value: "article" },
+    { label: t("library.filterImage"), value: "image" },
+    { label: t("library.filterLink"), value: "link" }
   ];
 
   const filteredResources = filter === "All" ? resources : resources.filter(r => r.type === filter);
@@ -45,8 +47,8 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
       {/* Header & Search */}
       <header className="mb-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-1">Library</h2>
-          <p className="text-sm text-slate-500">Manage your curated study materials and vocabulary sources.</p>
+          <h2 className="text-2xl font-bold text-slate-900 mb-1">{t("library.title")}</h2>
+          <p className="text-sm text-slate-500">{t("library.subtitle")}</p>
         </div>
         
         <div className="flex items-center gap-3 w-full md:w-auto">
@@ -54,7 +56,7 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
             <input 
               type="text" 
-              placeholder="Search documents, tags..." 
+              placeholder={t("library.search")} 
               className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden transition-shadow shadow-sm group-hover:shadow-md"
             />
           </div>
@@ -100,12 +102,12 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
               <div className="flex items-center gap-2 mb-4 text-slate-500">
                 <span className="text-xs flex items-center font-medium">
                   <Calendar className="w-3.5 h-3.5 mr-1" />
-                  {new Date(resource.createdAt).toLocaleDateString()}
+                  {new Date(resource.createdAt).toLocaleDateString(locale)}
                 </span>
                 <span className="w-1 h-1 bg-slate-300 rounded-full"></span>
                 <span className="text-xs flex items-center font-medium text-indigo-600">
                   <Languages className="w-3.5 h-3.5 mr-1" />
-                  {resource.wordCount} Words
+                  {t("library.words", { count: resource.wordCount })}
                 </span>
               </div>
               
@@ -113,20 +115,20 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
                 <div className="flex items-center gap-2 overflow-hidden">
                   <BookOpen className={`w-4 h-4 ${resource.linkedDeckId ? 'text-indigo-600' : 'text-slate-400'}`} />
                   <span className={`text-sm truncate ${resource.linkedDeckId ? 'text-slate-900 font-medium' : 'text-slate-500 italic'}`}>
-                    {resource.linkedDeckId ? resource.category || "General Deck" : "Not Linked"}
+                    {resource.linkedDeckId ? resource.category || t("library.generalDeck") : t("library.notLinked")}
                   </span>
                 </div>
                 {resource.linkedDeckId ? (
-                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold uppercase tracking-wider">Linked</span>
+                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold uppercase tracking-wider">{t("library.linked")}</span>
                 ) : (
-                  <button className="text-indigo-600 hover:underline text-xs font-bold" onClick={onUploadClick}>Add to Deck</button>
+                  <button className="text-indigo-600 hover:underline text-xs font-bold" onClick={onUploadClick}>{t("library.addToDeck")}</button>
                 )}
               </div>
               
               <div className="mt-auto flex gap-2">
                 <button className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md">
                   <BookOpen className="w-4 h-4" />
-                  Quick Study
+                  {t("library.quickStudy")}
                 </button>
               </div>
             </article>
@@ -135,7 +137,7 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
       ) : (
         <div className="flex flex-col items-center justify-center py-20 text-slate-400">
           <FileText className="w-16 h-16 mb-4 opacity-50" />
-          <p className="text-lg font-bold">No resources found.</p>
+          <p className="text-lg font-bold">{t("library.empty")}</p>
           <button onClick={onUploadClick} className="mt-6 px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 active:scale-95 transition-all shadow-md">
             <UploadCloud className="w-4 h-4" />
             Smart Import

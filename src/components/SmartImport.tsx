@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState, useRef } from "react";
 import { UploadCloud, Link as LinkIcon, Lightbulb, ZoomIn, Maximize, BookOpen, Sparkles, Loader2, Check } from "lucide-react";
 import { Word, LanguageType } from "../types";
@@ -27,16 +28,17 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   return body?.error || `${fallback} (HTTP ${res.status})`;
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: File, errorMessage: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("Không đọc được file"));
+    reader.onerror = () => reject(new Error(errorMessage));
     reader.readAsDataURL(file);
   });
 }
 
 export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps) {
+  const { t, locale } = useI18n();
   const [language, setLanguage] = useState<LanguageType>("english");
   const [maxWords, setMaxWords] = useState(10);
   const [isDragging, setIsDragging] = useState(false);
@@ -71,11 +73,11 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
 
   const processFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) {
-      alert("File vượt quá giới hạn 20MB.");
+      alert(t("smartImport.fileTooLarge"));
       return;
     }
     if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
-      alert("Chỉ hỗ trợ PDF hoặc ảnh.");
+      alert(t("smartImport.unsupportedFile"));
       return;
     }
 
@@ -84,19 +86,19 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
     setUrlInput("");
     setDeckName(`Import: ${file.name}`);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const dataUrl = await readFileAsDataUrl(file, t("smartImport.readError"));
       setPreviewContent(file.type.startsWith("image/")
         ? { type: "image", data: dataUrl }
-        : { type: "text", data: `Đã chọn PDF "${file.name}". AI đang trích xuất từ vựng...` });
+        : { type: "text", data: t("smartImport.pdfSelected", { name: file.name }) });
 
       const res = await fetch("/api/ai/smart-import/file", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mimeType: file.type, data: dataUrl.split(",")[1], language, maxWords })
       });
-      if (!res.ok) throw new Error(await readErrorMessage(res, "Không xử lý được file"));
+      if (!res.ok) throw new Error(await readErrorMessage(res, t("smartImport.fileFailed")));
       const data = await res.json();
-      applyResults(data.words, `Đã trích xuất ${data.words?.length ?? 0} từ từ "${file.name}".`);
+      applyResults(data.words, t("smartImport.extractedFromFile", { count: data.words?.length ?? 0, name: file.name }));
     } catch (err: any) {
       console.error(err);
       alert(err.message);
@@ -112,7 +114,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
     setCandidates(list.map((w: any) => ({ ...w, selected: true })));
     const status = list.length > 0
       ? message
-      : `Không tìm thấy từ vựng ${language === "japanese" ? "tiếng Nhật" : "tiếng Anh"} nào. Bạn đã chọn đúng ngôn ngữ của tài liệu chưa?`;
+      : t("smartImport.noneFound", { language: t(language === "japanese" ? "smartImport.langJapanese" : "smartImport.langEnglish") });
     setPreviewContent(prev => (prev.type === "image" ? prev : { type: "text", data: status }));
     if (list.length === 0) alert(status);
   };
@@ -124,23 +126,23 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
     try {
       hostname = new URL(url).hostname;
     } catch {
-      alert("URL không hợp lệ. Hãy dán đầy đủ, ví dụ https://...");
+      alert(t("smartImport.invalidUrl"));
       return;
     }
 
     setIsLoading(true);
     setCandidates([]);
     setDeckName(`Import: ${hostname}`);
-    setPreviewContent({ type: "text", data: `Đang tải nội dung từ ${url}...` });
+    setPreviewContent({ type: "text", data: t("smartImport.fetching", { url }) });
     try {
       const res = await fetch("/api/ai/smart-import/url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, language, maxWords })
       });
-      if (!res.ok) throw new Error(await readErrorMessage(res, "Không tải được trang"));
+      if (!res.ok) throw new Error(await readErrorMessage(res, t("smartImport.pageFailed")));
       const data = await res.json();
-      applyResults(data.words, `Đã trích xuất ${data.words?.length ?? 0} từ từ bài viết.`);
+      applyResults(data.words, t("smartImport.extractedFromPage", { count: data.words?.length ?? 0 }));
     } catch (err: any) {
       console.error(err);
       alert(err.message);
@@ -166,7 +168,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
     }));
 
     if (selectedWords.length === 0) {
-      alert("Vui lòng chọn ít nhất 1 từ vựng!");
+      alert(t("smartImport.selectAtLeastOne"));
       return;
     }
 
@@ -182,13 +184,13 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
         type: sourceType,
         sourceUrl: urlInput.trim() || undefined
       });
-      alert("Tạo sổ từ và lưu tài liệu thành công!");
+      alert(t("smartImport.created"));
       setCandidates([]);
       setPreviewContent({ type: null, data: "" });
       setUrlInput("");
     } catch (err) {
       console.error(err);
-      alert("Có lỗi xảy ra khi tạo sổ từ.");
+      alert(t("smartImport.createFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -203,13 +205,13 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
         <div>
           <h2 className="text-4xl font-black text-slate-900 tracking-tight">Smart Import</h2>
           <p className="text-lg text-slate-500 max-w-2xl mt-2 font-medium">
-            Extract high-value vocabulary from your favorite articles, PDFs, or images using our quiet intelligence engine.
+            {t("smartImport.subtitle")}
           </p>
         </div>
         
         {/* Source language + how many words to extract */}
         <div className="flex items-center gap-3">
-          <div className="bg-slate-200/50 p-1 rounded-xl flex items-center shadow-inner" role="radiogroup" aria-label="Ngôn ngữ của tài liệu">
+          <div className="bg-slate-200/50 p-1 rounded-xl flex items-center shadow-inner" role="radiogroup" aria-label={t("smartImport.sourceLanguage")}>
             {LANGUAGE_OPTIONS.map(opt => (
               <button
                 key={opt.value}
@@ -224,7 +226,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
             ))}
           </div>
           <label className="flex items-center gap-2 text-sm font-bold text-slate-500">
-            Số từ
+            {t("smartImport.wordCount")}
             <select
               value={maxWords}
               disabled={isLoading}
@@ -254,8 +256,8 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
             <div className={`w-16 h-16 rounded-full flex items-center justify-center transition-transform duration-300 mb-4 ${isDragging ? "bg-indigo-100 text-indigo-600 scale-110" : "bg-slate-50 text-indigo-500 group-hover:scale-110"}`}>
               {isLoading && !urlInput ? <Loader2 className="w-8 h-8 animate-spin" /> : <UploadCloud className="w-8 h-8" />}
             </div>
-            <h3 className="text-xl font-black text-slate-800 mb-1">Drop files here</h3>
-            <p className="text-sm font-medium text-slate-500 px-4">PDF hoặc ảnh (PNG, JPEG...), tối đa 20MB.</p>
+            <h3 className="text-xl font-black text-slate-800 mb-1">{t("smartImport.dropFiles")}</h3>
+            <p className="text-sm font-medium text-slate-500 px-4">{t("smartImport.fileHint")}</p>
             <input 
               type="file" 
               accept=".pdf,image/*" 
@@ -267,7 +269,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
 
           {/* URL Input Card */}
           <div className="bg-white p-6 rounded-[24px] shadow-sm border border-slate-100 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-50 transition-all">
-            <label className="text-sm font-bold text-slate-500 mb-2 block uppercase tracking-wider">Paste URL (News, Blog, or Essay)</label>
+            <label className="text-sm font-bold text-slate-500 mb-2 block uppercase tracking-wider">{t("smartImport.pasteUrl")}</label>
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <LinkIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
@@ -285,7 +287,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                 disabled={isLoading || !urlInput.trim()}
                 className="h-12 px-8 bg-indigo-600 text-white rounded-xl font-black uppercase tracking-wider hover:bg-indigo-700 active:scale-95 transition-all disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center min-w-[120px] shadow-md shadow-indigo-200"
               >
-                {isLoading && urlInput ? <Loader2 className="w-5 h-5 animate-spin" /> : "Fetch"}
+                {isLoading && urlInput ? <Loader2 className="w-5 h-5 animate-spin" /> : t("smartImport.fetch")}
               </button>
             </div>
           </div>
@@ -297,8 +299,8 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                 <Lightbulb className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-sm font-black text-amber-800 uppercase tracking-wider mb-1">Pro Tip</h4>
-                <p className="text-sm font-medium text-amber-700/80 leading-relaxed">Imported articles are parsed by AI to extract the most advanced vocabulary. Make sure the text is clear.</p>
+                <h4 className="text-sm font-black text-amber-800 uppercase tracking-wider mb-1">{t("smartImport.proTip")}</h4>
+                <p className="text-sm font-medium text-amber-700/80 leading-relaxed">{t("smartImport.proTipText")}</p>
               </div>
             </div>
           </div>
@@ -310,7 +312,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
           <div className="bg-white rounded-[24px] shadow-sm border border-slate-100 overflow-hidden flex flex-col h-full">
             
             <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h3 className="text-lg font-black text-slate-800">Preview & Refinement</h3>
+              <h3 className="text-lg font-black text-slate-800">{t("smartImport.preview")}</h3>
               <div className="flex gap-2">
                 <button className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors">
                   <ZoomIn className="w-4 h-4" />
@@ -328,10 +330,10 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                   {!previewContent.type ? (
                     <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-4 opacity-50 py-20">
                       <BookOpen className="w-12 h-12" />
-                      <p className="font-bold uppercase tracking-widest text-[10px]">No document loaded</p>
+                      <p className="font-bold uppercase tracking-widest text-[10px]">{t("smartImport.noDocument")}</p>
                     </div>
                   ) : previewContent.type === 'image' ? (
-                    <img src={previewContent.data} alt="Preview" className="w-full rounded-lg" />
+                    <img src={previewContent.data} alt={t("smartImport.previewAlt")} className="w-full rounded-lg" />
                   ) : (
                     <div className="prose prose-sm prose-slate max-w-none">
                       <p className="text-slate-600 leading-relaxed font-medium">{previewContent.data}</p>
@@ -344,7 +346,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
               <div className="w-full sm:w-1/2 flex flex-col bg-slate-50/30">
                 <div className="p-4 bg-white border-b border-slate-100 shadow-xs z-10">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-500 uppercase tracking-wider">{candidates.length} Candidates</span>
+                    <span className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("smartImport.candidates", { count: candidates.length })}</span>
                     <button 
                       onClick={() => {
                         const allSelected = candidates.every(c => c.selected);
@@ -352,7 +354,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                       }}
                       className="text-indigo-600 font-bold text-xs hover:underline uppercase tracking-wider"
                     >
-                      {candidates.every(c => c.selected) ? "Deselect All" : "Select All"}
+                      {candidates.every(c => c.selected) ? t("smartImport.deselectAll") : t("smartImport.selectAll")}
                     </button>
                   </div>
                 </div>
@@ -363,12 +365,12 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                       {isLoading ? (
                         <>
                           <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
-                          <p className="text-xs font-bold uppercase tracking-wider">AI is extracting...</p>
+                          <p className="text-xs font-bold uppercase tracking-wider">{t("smartImport.extracting")}</p>
                         </>
                       ) : (
                         <>
                           <Sparkles className="w-8 h-8" />
-                          <p className="text-xs font-bold uppercase tracking-wider text-center px-4">Words will appear here<br/>after extraction</p>
+                          <p className="text-xs font-bold uppercase tracking-wider text-center px-4">{t("smartImport.wordsAppearHere")}<br/>{t("smartImport.afterExtraction")}</p>
                         </>
                       )}
                     </div>
@@ -415,7 +417,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                       type="text" 
                       value={deckName}
                       onChange={(e) => setDeckName(e.target.value)}
-                      placeholder="Name your new deck..."
+                      placeholder={t("smartImport.deckNamePlaceholder")}
                       className="w-full px-3 py-2 text-sm font-bold border-b-2 border-slate-100 focus:border-indigo-500 focus:outline-hidden bg-transparent transition-colors text-center"
                     />
                   </div>
@@ -426,13 +428,13 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                   >
                     {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
                       <>
-                        <span>Create Deck</span>
+                        <span>{t("smartImport.createDeck")}</span>
                         <BookOpen className="w-4 h-4" />
                       </>
                     )}
                   </button>
                   <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400 mt-3">
-                    {selectedCount} words selected
+                    {t("smartImport.wordsSelected", { count: selectedCount })}
                   </p>
                 </div>
 

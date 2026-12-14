@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState } from "react";
 import { Deck, Word } from "../types";
 import { 
@@ -52,6 +53,7 @@ export default function DeckView({
   onGenerateMoreAiWords,
   isGeneratingMore
 }: DeckViewProps) {
+  const { t, locale } = useI18n();
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState<"all" | "favorites" | "due">("all");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "mastery">("newest");
@@ -144,7 +146,7 @@ export default function DeckView({
       setAiSubtopic("");
       setIsAddingAi(false);
     } catch (err: any) {
-      setAiError(err.message || "Không thể tạo từ vựng. Vui lòng thử lại sau.");
+      setAiError(err.message || t("deck.aiGenerateFailed"));
     }
   };
 
@@ -153,7 +155,7 @@ export default function DeckView({
     setIsLookingUp(true);
     try {
       const res = await fetch(`/api/dictionary/lookup?word=${encodeURIComponent(manualWord)}&language=${deck.language}`);
-      if (!res.ok) throw new Error("Không tìm thấy từ");
+      if (!res.ok) throw new Error(t("deck.notFound"));
       const data = await res.json();
       
       if (data.pronunciation) setManualPron(data.pronunciation);
@@ -162,7 +164,7 @@ export default function DeckView({
       if (data.example) setManualExample(data.example);
       
     } catch (error) {
-      alert("Không tìm thấy kết quả từ điển cho từ này.");
+      alert(t("deck.noDictResult"));
     } finally {
       setIsLookingUp(false);
     }
@@ -174,7 +176,7 @@ export default function DeckView({
       utterance.lang = deck.language === "japanese" ? "ja-JP" : "en-US";
       window.speechSynthesis.speak(utterance);
     } else {
-      alert("Trình duyệt không hỗ trợ tổng hợp giọng nói!");
+      alert(t("deck.noTts"));
     }
   };
 
@@ -207,7 +209,7 @@ export default function DeckView({
       console.error(err);
       setWordExplanation(prev => ({
         ...prev,
-        [wordObj.id]: "Không thể tải giải thích của AI lúc này. Hãy thử lại."
+        [wordObj.id]: t("deck.explainFailed")
       }));
     } finally {
       setExplainingWordId(null);
@@ -299,7 +301,7 @@ export default function DeckView({
         }
       }
       if (fileInputRef.current) fileInputRef.current.value = "";
-      alert("Đã import thành công danh sách từ vựng!");
+      alert(t("deck.csvImported"));
     };
     reader.readAsText(file);
   };
@@ -314,7 +316,7 @@ export default function DeckView({
           className="text-slate-500 hover:text-slate-800 font-black text-xs uppercase tracking-widest flex items-center gap-1.5 cursor-pointer transition-colors"
         >
           <ArrowLeft className="h-4 w-4 text-indigo-500" />
-          Quay lại bảng điều khiển
+          {t("deck.back")}
         </button>
 
         {deckWords.length > 0 && (
@@ -323,7 +325,7 @@ export default function DeckView({
             className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase tracking-widest rounded-full text-xs shadow-md hover:shadow-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Play className="h-4 w-4 fill-white text-white" />
-            HỌC & ÔN TẬP ({deckWords.length})
+            {t("deck.study", { count: deckWords.length })}
           </button>
         )}
       </div>
@@ -335,26 +337,26 @@ export default function DeckView({
             <span className={`px-3 py-1 rounded-xl text-[10px] font-black tracking-widest uppercase ${
               deck.language === "japanese" ? "bg-rose-50 text-rose-500 border border-rose-100" : "bg-indigo-50 text-indigo-600 border border-indigo-100"
             }`}>
-              {deck.language === "japanese" ? "🇯🇵 JP - Tiếng Nhật" : "🇺🇸 EN - Tiếng Anh"}
+              {deck.language === "japanese" ? t("deck.langJapanese") : t("deck.langEnglish")}
             </span>
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Được tạo ngày: {new Date(deck.createdAt).toLocaleDateString('vi-VN')}</span>
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">{t("deck.createdOn", { date: new Date(deck.createdAt).toLocaleDateString(locale) })}</span>
           </div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight leading-tight">{deck.name}</h2>
-          <p className="text-xs text-slate-500 font-medium leading-relaxed">{deck.description || "Chưa có mô tả cho sổ từ này."}</p>
+          <p className="text-xs text-slate-500 font-medium leading-relaxed">{deck.description || t("deck.noDescription")}</p>
         </div>
 
         {/* Quick info badges */}
         <div className="grid grid-cols-3 gap-4 w-full lg:w-auto">
           <div className="bg-slate-50/70 border border-slate-100 rounded-[20px] p-4 text-center min-w-[100px]">
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Từ vựng</span>
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">{t("deck.statWords")}</span>
             <span className="text-xl font-black text-slate-800">{deckWords.length}</span>
           </div>
           <div className="bg-orange-50/50 border border-orange-100 rounded-[20px] p-4 text-center min-w-[100px]">
-            <span className="text-[10px] font-black text-orange-500 uppercase tracking-wider block mb-1">Cần ôn</span>
+            <span className="text-[10px] font-black text-orange-500 uppercase tracking-wider block mb-1">{t("deck.statDue")}</span>
             <span className="text-xl font-black text-orange-600">{dueWords.length}</span>
           </div>
           <div className="bg-emerald-50/50 border border-emerald-100 rounded-[20px] p-4 text-center min-w-[100px]">
-            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider block mb-1">Đã thuộc</span>
+            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider block mb-1">{t("deck.statMastered")}</span>
             <span className="text-xl font-black text-emerald-600">{masteredWords.length}</span>
           </div>
         </div>
@@ -372,7 +374,7 @@ export default function DeckView({
           }`}
         >
           <Plus className="h-4 w-4 text-indigo-500" />
-          Thêm từ thủ công
+          {t("deck.addManual")}
         </button>
 
         {/* AI Features Temporarily Disabled */}
@@ -386,7 +388,7 @@ export default function DeckView({
           }`}
         >
           <Sparkles className="h-4 w-4 text-amber-500 fill-amber-300" />
-          Bổ sung từ theo chủ đề (AI)
+          {t("deck.addAi")}
         </button> */}
 
         <div className="flex-1"></div>
@@ -400,16 +402,16 @@ export default function DeckView({
         <button
           onClick={() => fileInputRef.current?.click()}
           className="px-4 py-2.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-600 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-          title="Nhập danh sách từ CSV"
+          title={t("deck.importCsvTitle")}
         >
-          <Upload className="h-4 w-4" /> Import CSV
+          <Upload className="h-4 w-4" /> {t("deck.importCsv")}
         </button>
         <button
           onClick={handleExportCSV}
           className="px-4 py-2.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-600 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-          title="Xuất danh sách từ ra CSV"
+          title={t("deck.exportCsvTitle")}
         >
-          <Download className="h-4 w-4" /> Export CSV
+          <Download className="h-4 w-4" /> {t("deck.exportCsv")}
         </button>
       </div>
 
@@ -421,17 +423,17 @@ export default function DeckView({
           className="bg-white rounded-[32px] p-8 border border-indigo-50 shadow-md"
         >
           <h3 className="font-black text-slate-800 text-sm mb-6 flex items-center gap-1.5 uppercase tracking-wider">
-            <BookOpen className="h-4.5 w-4.5 text-indigo-600" /> Thêm thẻ từ thủ công mới
+            <BookOpen className="h-4.5 w-4.5 text-indigo-600" /> {t("deck.manualTitle")}
           </h3>
           <form onSubmit={handleAddManualSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1 relative">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ vựng/Cụm từ *</label>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldWord")}</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     required
-                    placeholder={deck.language === "japanese" ? "Ví dụ: 食べる" : "Ví dụ: Eloquent"}
+                    placeholder={deck.language === "japanese" ? t("deck.wordPlaceholderJa") : t("deck.wordPlaceholderEn")}
                     value={manualWord}
                     onChange={(e) => setManualWord(e.target.value)}
                     className="flex-1 px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
@@ -441,27 +443,27 @@ export default function DeckView({
                     onClick={handleDictionaryLookup}
                     disabled={isLookingUp || !manualWord.trim()}
                     className="px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl transition-colors disabled:opacity-50"
-                    title="Tra từ điển (Auto-fill)"
+                    title={t("deck.lookupTitle")}
                   >
                     {isLookingUp ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
                   </button>
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Phát âm/Phiên âm</label>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldPronunciation")}</label>
                 <input
                   type="text"
-                  placeholder={deck.language === "japanese" ? "Ví dụ: たべる (taberu)" : "Ví dụ: /ˈel.ə.kwənt/"}
+                  placeholder={deck.language === "japanese" ? t("deck.pronPlaceholderJa") : t("deck.pronPlaceholderEn")}
                   value={manualPron}
                   onChange={(e) => setManualPron(e.target.value)}
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ loại</label>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldPos")}</label>
                 <input
                   type="text"
-                  placeholder="Ví dụ: Động từ, Danh từ, Adj..."
+                  placeholder={t("deck.posPlaceholder")}
                   value={manualPos}
                   onChange={(e) => setManualPos(e.target.value)}
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
@@ -470,11 +472,11 @@ export default function DeckView({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Ý nghĩa/Định nghĩa bằng tiếng Việt *</label>
+              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldMeaning")}</label>
               <input
                 type="text"
                 required
-                placeholder="Ví dụ: Ăn / Hùng biện, có sức thuyết phục"
+                placeholder={t("deck.meaningPlaceholder")}
                 value={manualDef}
                 onChange={(e) => setManualDef(e.target.value)}
                 className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
@@ -483,20 +485,20 @@ export default function DeckView({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Câu ví dụ thực tế</label>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldExample")}</label>
                 <input
                   type="text"
-                  placeholder="Nhập câu ví dụ bằng tiếng Anh/Nhật..."
+                  placeholder={t("deck.examplePlaceholder")}
                   value={manualExample}
                   onChange={(e) => setManualExample(e.target.value)}
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Bản dịch câu ví dụ</label>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldExampleTrans")}</label>
                 <input
                   type="text"
-                  placeholder="Nhập nghĩa tiếng Việt của câu ví dụ..."
+                  placeholder={t("deck.exampleTransPlaceholder")}
                   value={manualExampleTrans}
                   onChange={(e) => setManualExampleTrans(e.target.value)}
                   className="w-full px-4 py-2 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
@@ -505,7 +507,7 @@ export default function DeckView({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Link Hình Ảnh (Tùy chọn)</label>
+              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldImage")}</label>
               <input
                 type="text"
                 placeholder="https://example.com/image.jpg"
@@ -521,13 +523,13 @@ export default function DeckView({
                 onClick={() => setIsAddingManual(false)}
                 className="px-4 py-2 border border-slate-200 rounded-full text-xs font-black text-slate-500 hover:bg-slate-100 cursor-pointer uppercase tracking-wider"
               >
-                Hủy bỏ
+                {t("deck.cancel")}
               </button>
               <button
                 type="submit"
                 className="px-5 py-2 bg-indigo-600 text-white rounded-full text-xs font-black hover:bg-indigo-700 transition-colors cursor-pointer uppercase tracking-wider shadow-xs"
               >
-                Thêm vào sổ từ
+                {t("deck.addToDeck")}
               </button>
             </div>
           </form>
@@ -543,19 +545,19 @@ export default function DeckView({
         >
           <h3 className="font-black text-slate-800 text-sm mb-2 flex items-center gap-1.5 uppercase tracking-wider">
             <Sparkles className="h-4.5 w-4.5 text-amber-500 fill-amber-300 animate-bounce" />
-            AI sinh thêm 10 từ vựng chuyên sâu
+            {t("deck.aiTitle")}
           </h3>
           <p className="text-xs text-slate-400 font-medium mb-4">
-            AI sẽ tự động nghiên cứu 10 từ vựng hay nhất thuộc chủ đề con bạn chỉ định (ví dụ: đối với bộ Du lịch, bạn có thể nhập "Nhà hàng", "Mua sắm", hay "Sự cố giao thông") và lưu trực tiếp vào sổ từ này.
+            {t("deck.aiDesc")}
           </p>
           <form onSubmit={handleAiGenerateSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Chủ đề con / Lĩnh vực chi tiết *</label>
+              <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.aiSubtopic")}</label>
               <input
                 type="text"
                 required
                 disabled={isGeneratingMore}
-                placeholder="Ví dụ: Phỏng vấn công việc, Đi chợ mua rau, Các loài động vật hoang dã..."
+                placeholder={t("deck.aiSubtopicPlaceholder")}
                 value={aiSubtopic}
                 onChange={(e) => setAiSubtopic(e.target.value)}
                 className="w-full px-4 py-3 border border-slate-200 rounded-xl bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
@@ -573,7 +575,7 @@ export default function DeckView({
                 onClick={() => setIsAddingAi(false)}
                 className="px-4 py-2 border border-slate-200 rounded-full text-xs font-black text-slate-500 hover:bg-slate-100 cursor-pointer uppercase tracking-wider"
               >
-                Hủy bỏ
+                {t("deck.cancel")}
               </button>
               <button
                 type="submit"
@@ -583,12 +585,12 @@ export default function DeckView({
                 {isGeneratingMore ? (
                   <>
                     <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    AI đang biên dịch...
+                    {t("deck.aiWorking")}
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5 fill-white text-white" />
-                    Bổ sung từ vựng
+                    {t("deck.aiSubmit")}
                   </>
                 )}
               </button>
@@ -602,7 +604,7 @@ export default function DeckView({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h3 className="font-black text-slate-800 flex items-center gap-2 uppercase tracking-wider text-sm">
             <BookOpen className="h-5 w-5 text-indigo-500" />
-            Danh sách từ vựng ({deckWords.length})
+            {t("deck.listTitle", { count: deckWords.length })}
           </h3>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -610,7 +612,7 @@ export default function DeckView({
               <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Tìm kiếm từ vựng..."
+                placeholder={t("deck.search")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 border border-indigo-100 bg-white text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 rounded-full text-xs shadow-2xs"
@@ -626,9 +628,9 @@ export default function DeckView({
                 onChange={(e) => setFilterType(e.target.value as any)}
                 className="bg-transparent text-xs font-bold text-slate-700 py-1.5 pr-6 outline-hidden cursor-pointer"
               >
-                <option value="all">Tất cả</option>
-                <option value="favorites">Yêu thích</option>
-                <option value="due">Cần ôn tập</option>
+                <option value="all">{t("deck.filterAll")}</option>
+                <option value="favorites">{t("deck.filterFavorites")}</option>
+                <option value="due">{t("deck.filterDue")}</option>
               </select>
             </div>
 
@@ -641,9 +643,9 @@ export default function DeckView({
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="bg-transparent text-xs font-bold text-slate-700 py-1.5 pr-6 outline-hidden cursor-pointer"
               >
-                <option value="newest">Mới nhất</option>
-                <option value="oldest">Cũ nhất</option>
-                <option value="mastery">Mức độ nhớ</option>
+                <option value="newest">{t("deck.sortNewest")}</option>
+                <option value="oldest">{t("deck.sortOldest")}</option>
+                <option value="mastery">{t("deck.sortMastery")}</option>
               </select>
             </div>
 
@@ -652,14 +654,14 @@ export default function DeckView({
               <button
                 onClick={() => setViewMode("list")}
                 className={`p-1.5 rounded-md transition-all ${viewMode === "list" ? "bg-white shadow-sm text-indigo-600" : "text-slate-400 hover:text-slate-600"}`}
-                title="Danh sách"
+                title={t("deck.viewList")}
               >
                 <LayoutList className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setViewMode("table")}
                 className={`p-1.5 rounded-md transition-all ${viewMode === "table" ? "bg-white shadow-sm text-indigo-600" : "text-slate-400 hover:text-slate-600"}`}
-                title="Bảng"
+                title={t("deck.viewTable")}
               >
                 <TableProperties className="w-4 h-4" />
               </button>
@@ -673,8 +675,8 @@ export default function DeckView({
           <div className="text-center py-16 bg-white rounded-[32px] border border-dashed border-indigo-150 max-w-xl mx-auto space-y-4">
             <HelpCircle className="h-12 w-12 text-slate-300 mx-auto" />
             <div className="space-y-1">
-              <h4 className="font-black text-slate-800 uppercase tracking-wider">Chưa có từ vựng phù hợp</h4>
-              <p className="text-xs text-slate-400 px-6">Hãy thử nhập từ mới bằng nút thủ công hoặc kích hoạt trợ lý AI để sinh thêm các cụm từ thú vị!</p>
+              <h4 className="font-black text-slate-800 uppercase tracking-wider">{t("deck.emptyTitle")}</h4>
+              <p className="text-xs text-slate-400 px-6">{t("deck.emptyDesc")}</p>
             </div>
           </div>
         ) : viewMode === "table" ? (
@@ -682,12 +684,12 @@ export default function DeckView({
             <table className="w-full text-left border-collapse min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/5">Từ vựng</th>
-                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">Loại</th>
-                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/4">Định nghĩa</th>
-                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/5">Đồng nghĩa / Trái nghĩa</th>
-                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">Trạng thái</th>
-                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">Actions</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/5">{t("deck.colWord")}</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">{t("deck.colType")}</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/4">{t("deck.colDefinition")}</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-1/5">{t("deck.colSynAnt")}</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">{t("deck.colStatus")}</th>
+                  <th className="px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-wider w-[10%]">{t("deck.colActions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -716,8 +718,8 @@ export default function DeckView({
                     <td className="px-4 py-4">
                       {word.synonyms?.length || word.antonyms?.length ? (
                         <div className="text-[10px] space-y-1">
-                          {word.synonyms?.length! > 0 && <p><span className="text-emerald-600 font-bold">Syn:</span> <span className="text-slate-600">{word.synonyms?.join(", ")}</span></p>}
-                          {word.antonyms?.length! > 0 && <p><span className="text-rose-600 font-bold">Ant:</span> <span className="text-slate-600">{word.antonyms?.join(", ")}</span></p>}
+                          {word.synonyms?.length! > 0 && <p><span className="text-emerald-600 font-bold">{t("deck.syn")}</span> <span className="text-slate-600">{word.synonyms?.join(", ")}</span></p>}
+                          {word.antonyms?.length! > 0 && <p><span className="text-rose-600 font-bold">{t("deck.ant")}</span> <span className="text-slate-600">{word.antonyms?.join(", ")}</span></p>}
                         </div>
                       ) : null}
                       {/* AI Synonyms Generation Temporarily Disabled */}
@@ -728,7 +730,7 @@ export default function DeckView({
                           className="text-[10px] flex items-center gap-1 font-bold text-indigo-500 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100 transition-colors"
                         >
                           {isGeneratingSynonyms === word.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                          AI Sinh từ
+                          {t("deck.aiSynonyms")}
                         </button>
                       )} */}
                     </td>
@@ -739,12 +741,12 @@ export default function DeckView({
                         word.status === 'learning' ? 'bg-orange-100 text-orange-700' :
                         'bg-slate-100 text-slate-600'
                       }`}>
-                        {word.status}
+                        {t(`progress.status_${word.status}`)}
                       </span>
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button onClick={() => onDeleteWord(word.id)} className="p-1.5 rounded bg-rose-50 text-rose-500 hover:bg-rose-100 transition-colors" title="Delete">
+                        <button onClick={() => { if (confirm(t("deck.confirmDelete", { word: word.word }))) onDeleteWord(word.id); }} className="p-1.5 rounded bg-rose-50 text-rose-500 hover:bg-rose-100 transition-colors" title={t("deck.delete")}>
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -765,11 +767,11 @@ export default function DeckView({
                 return (
                   <div key={word.id} className="bg-white rounded-3xl border border-indigo-200 shadow-md p-6 space-y-4">
                     <h4 className="font-black text-indigo-600 flex items-center gap-2 uppercase tracking-wider text-sm mb-4">
-                      <Edit2 className="h-4.5 w-4.5" /> Chỉnh sửa thẻ từ
+                      <Edit2 className="h-4.5 w-4.5" /> {t("deck.editTitle")}
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ vựng *</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.editWord")}</label>
                         <input
                           type="text"
                           value={editWordForm.word || ""}
@@ -778,7 +780,7 @@ export default function DeckView({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Nghĩa tiếng Việt *</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.editMeaning")}</label>
                         <input
                           type="text"
                           value={editWordForm.definition || ""}
@@ -787,7 +789,7 @@ export default function DeckView({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Phát âm</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.editPronunciation")}</label>
                         <input
                           type="text"
                           value={editWordForm.pronunciation || ""}
@@ -796,7 +798,7 @@ export default function DeckView({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Từ loại</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.fieldPos")}</label>
                         <input
                           type="text"
                           value={editWordForm.partOfSpeech || ""}
@@ -805,7 +807,7 @@ export default function DeckView({
                         />
                       </div>
                       <div className="space-y-1 md:col-span-2">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Câu ví dụ</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.editExample")}</label>
                         <input
                           type="text"
                           value={editWordForm.sampleSentence || ""}
@@ -814,7 +816,7 @@ export default function DeckView({
                         />
                       </div>
                       <div className="space-y-1 md:col-span-2">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Dịch ví dụ</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.editExampleTrans")}</label>
                         <input
                           type="text"
                           value={editWordForm.sampleSentenceTranslation || ""}
@@ -823,7 +825,7 @@ export default function DeckView({
                         />
                       </div>
                       <div className="space-y-1 md:col-span-2">
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">Link Hình Ảnh</label>
+                        <label className="text-xs font-black text-slate-500 uppercase tracking-wider">{t("deck.editImage")}</label>
                         <input
                           type="text"
                           value={editWordForm.imageUrl || ""}
@@ -837,13 +839,13 @@ export default function DeckView({
                         onClick={() => setEditingWordId(null)}
                         className="px-4 py-2 border border-slate-200 rounded-full text-xs font-black text-slate-500 hover:bg-slate-100 uppercase tracking-wider"
                       >
-                        <X className="h-4 w-4 inline mr-1" /> Hủy
+                        <X className="h-4 w-4 inline mr-1" /> {t("deck.cancel")}
                       </button>
                       <button
                         onClick={() => handleSaveEdit(word.id)}
                         className="px-5 py-2 bg-indigo-600 text-white rounded-full text-xs font-black hover:bg-indigo-700 uppercase tracking-wider"
                       >
-                        <Save className="h-4 w-4 inline mr-1" /> Lưu thay đổi
+                        <Save className="h-4 w-4 inline mr-1" /> {t("deck.saveChanges")}
                       </button>
                     </div>
                   </div>
@@ -868,7 +870,7 @@ export default function DeckView({
                             handleSpeak(word.word);
                           }}
                           className="p-2.5 bg-slate-50 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 rounded-xl transition-all cursor-pointer shadow-2xs"
-                          title="Nghe phát âm"
+                          title={t("deck.listen")}
                         >
                           <Volume2 className="h-4 w-4" />
                         </button>
@@ -878,7 +880,7 @@ export default function DeckView({
                             onUpdateWord(word.id, { isFavorite: !word.isFavorite });
                           }}
                           className={`p-2.5 rounded-xl transition-all cursor-pointer shadow-2xs ${word.isFavorite ? 'bg-rose-50 text-rose-500 hover:bg-rose-100' : 'bg-slate-50 text-slate-400 hover:text-rose-400 hover:bg-slate-100'}`}
-                          title="Đánh dấu yêu thích"
+                          title={t("deck.favorite")}
                         >
                           <Star className={`h-4 w-4 ${word.isFavorite ? 'fill-rose-500' : ''}`} />
                         </button>
@@ -909,8 +911,7 @@ export default function DeckView({
                         word.status === "familiar" ? "bg-violet-50 text-violet-600 border border-violet-100/50" :
                         "bg-indigo-50 text-indigo-600 border border-indigo-100/50"
                       }`}>
-                        {word.status === "mastered" ? "Đã thuộc" :
-                         word.status === "familiar" ? "Hiểu rõ" : "Mới học"}
+                        {t(`progress.status_${word.status}`)}
                       </span>
 
                       {isExpanded ? (
@@ -931,19 +932,19 @@ export default function DeckView({
                       {/* Basic details */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1 bg-white p-4 rounded-2xl border border-slate-100">
-                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Ý nghĩa tiếng Việt</span>
+                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">{t("deck.meaningLabel")}</span>
                           <p className="font-black text-slate-700">{word.definition}</p>
                         </div>
 
                         <div className="space-y-1 bg-white p-4 rounded-2xl border border-slate-100">
-                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Lịch ôn kế tiếp (SRS)</span>
+                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">{t("deck.nextReview")}</span>
                           <p className="font-bold text-slate-600">
                             {word.status === "new" ? (
-                              <span className="text-slate-500 font-black">Từ mới, chưa học</span>
+                              <span className="text-slate-500 font-black">{t("deck.newNotStudied")}</span>
                             ) : isDue(word) ? (
-                              <span className="text-indigo-600 font-black">Cần ôn tập ngay hôm nay</span>
+                              <span className="text-indigo-600 font-black">{t("deck.dueToday")}</span>
                             ) : (
-                              `Ôn tập sau ${daysUntil(word)} ngày (${new Date(word.nextReviewDate).toLocaleDateString("vi-VN")})`
+                              t("deck.reviewIn", { days: daysUntil(word), date: new Date(word.nextReviewDate).toLocaleDateString(locale) })
                             )}
                           </p>
                         </div>
@@ -952,7 +953,7 @@ export default function DeckView({
                       {/* Sample Sentence */}
                       {word.sampleSentence && (
                         <div className="space-y-1.5 bg-white p-5 rounded-2xl border border-slate-100">
-                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Mẫu câu ví dụ</span>
+                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">{t("deck.exampleLabel")}</span>
                           <blockquote className="border-l-2 border-indigo-500 pl-3.5 font-bold text-slate-800 text-sm italic leading-relaxed">
                             "{word.sampleSentence}"
                           </blockquote>
@@ -971,12 +972,12 @@ export default function DeckView({
                             {explainingWordId === word.id ? (
                               <>
                                 <div className="h-3 w-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                AI đang biên soạn giải thích...
+                                {t("deck.explaining")}
                               </>
                             ) : (
                               <>
                                 <Sparkles className="h-3.5 w-3.5 fill-white text-white" />
-                                Giải thích sâu từ vựng bằng AI
+                                {t("deck.explainCta")}
                               </>
                             )}
                           </button>
@@ -984,7 +985,7 @@ export default function DeckView({
                           <div className="bg-white border border-indigo-100 rounded-2xl p-5 text-xs sm:text-sm text-slate-700 space-y-3 shadow-2xs">
                             <h5 className="font-black text-indigo-700 flex items-center gap-1.5 uppercase tracking-wider text-xs">
                               <Sparkles className="h-4 w-4 fill-indigo-300 text-indigo-500" />
-                              Giải thích chi tiết từ Trợ lý AI:
+                              {t("deck.explainTitle")}
                             </h5>
                             <div className="whitespace-pre-wrap leading-relaxed font-medium text-slate-600">
                               {wordExplanation[word.id]}
@@ -1004,19 +1005,19 @@ export default function DeckView({
                           className="px-4 py-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
-                          Sửa từ
+                          {t("deck.edit")}
                         </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (confirm(`Bạn chắc chắn muốn xóa từ "${word.word}"?`)) {
+                            if (confirm(t("deck.confirmDelete", { word: word.word }))) {
                               onDeleteWord(word.id);
                             }
                           }}
                           className="px-4 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Xóa từ
+                          {t("deck.deleteWord")}
                         </button>
                       </div>
 

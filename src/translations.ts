@@ -1,3 +1,5 @@
+import { viExtra, enExtra } from "./locales";
+
 export const translations = {
   vi: {
     settings: {
@@ -62,7 +64,8 @@ export const translations = {
       startSession: "Bắt đầu học",
       searchLibrary: "Tìm kiếm thư viện...",
       sessionProgress: "Tiến độ bài học"
-    }
+    },
+    ...viExtra
   },
   en: {
     settings: {
@@ -127,21 +130,28 @@ export const translations = {
       startSession: "Start Session",
       searchLibrary: "Search library...",
       sessionProgress: "Session Progress"
-    }
+    },
+    ...enExtra
   }
 };
 
 export type Language = 'vi' | 'en';
 
+export type TranslateParams = Record<string, string | number>;
+
+/** Looks up a dotted key ("settings.dailyGoal") and fills {placeholders}. Falls back to Vietnamese, then the key. */
+export function translate(lang: Language, key: string, params?: TranslateParams): string {
+  const lookup = (l: Language) => key.split('.').reduce<any>((node, k) => (node == null ? undefined : node[k]), translations[l]);
+  let value = lookup(lang);
+  if (typeof value !== 'string') value = lookup('vi');
+  if (typeof value !== 'string') return key;
+  if (params) {
+    for (const [name, v] of Object.entries(params)) value = value.split(`{${name}}`).join(String(v));
+  }
+  return value;
+}
+
 export const useTranslation = (lang: Language) => {
-  const t = (key: string) => {
-    const keys = key.split('.');
-    let value: any = translations[lang];
-    for (const k of keys) {
-      if (value[k] === undefined) return key;
-      value = value[k];
-    }
-    return value;
-  };
+  const t = (key: string, params?: TranslateParams) => translate(lang, key, params);
   return { t };
 };

@@ -12,6 +12,9 @@ import SmartImport from "./components/SmartImport";
 import Planner from "./components/Planner";
 import Notifications from "./components/Notifications";
 import DeckView from "./components/DeckView";
+import { LanguageProvider } from "./i18n";
+import { translate, type TranslateParams } from "./translations";
+import { WORDS_CHANGED_EVENT } from "./events";
 
 export default function App() {
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -51,6 +54,9 @@ export default function App() {
   // For the header progress bar
   const [studyProgress, setStudyProgress] = useState<{ current: number; total: number } | undefined>();
 
+  // App renders the LanguageProvider, so it translates directly from settings.
+  const tr = (key: string, params?: TranslateParams) => translate(settings.uiLanguage === "en" ? "en" : "vi", key, params);
+
   const fetchStudyLogs = useCallback(async () => {
     try {
       const res = await fetch("/api/study-logs");
@@ -63,7 +69,6 @@ export default function App() {
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
-        await fetch("/api/notifications/seed", { method: "POST" });
         const [decksRes, wordsRes, settingsRes, resourcesRes, dashboardRes] = await Promise.all([
           fetch("/api/decks"),
           fetch("/api/words"),
@@ -100,6 +105,17 @@ export default function App() {
       localStorage.setItem("lexisflow_stats", JSON.stringify(defaultStats));
     }
   }, []);
+  // Other components (e.g. the floating dictionary) announce word changes this way.
+  useEffect(() => {
+    const refresh = async () => {
+      const [wordsRes, dashboardRes] = await Promise.all([fetch("/api/words"), fetch("/api/dashboard")]);
+      if (wordsRes.ok) setWords((await wordsRes.json()).map((w: any) => ({ ...w, id: w._id })));
+      if (dashboardRes.ok) setDashboardData(await dashboardRes.json());
+    };
+    window.addEventListener(WORDS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(WORDS_CHANGED_EVENT, refresh);
+  }, []);
+
   useEffect(() => {
     if (settings.darkMode) {
       document.documentElement.classList.add("dark");
@@ -107,6 +123,10 @@ export default function App() {
       document.documentElement.classList.remove("dark");
     }
   }, [settings.darkMode]);
+
+  useEffect(() => {
+    document.documentElement.lang = settings.uiLanguage === "en" ? "en" : "vi";
+  }, [settings.uiLanguage]);
 
   const saveStats = (newStats: LearningStats) => {
     setStats(newStats);
@@ -143,7 +163,7 @@ export default function App() {
 
     const savedJSON = localStorage.getItem(`study_session_${sessionKey}`);
     if (savedJSON) {
-      if (window.confirm("Bạn có một phiên học đang dang dở. Bạn có muốn tiếp tục học tiếp không? (Chọn OK để học tiếp, Cancel để bắt đầu mẻ mới)")) {
+      if (window.confirm(tr("app.resumeSession"))) {
         try {
           const savedSession = JSON.parse(savedJSON);
           setSessionWords(savedSession.wordsToStudy);
@@ -165,7 +185,7 @@ export default function App() {
       if (res.ok) {
         const batch = await res.json();
         if (batch.length === 0) {
-          alert("Hôm nay không còn từ nào cần ôn và đã hết hạn mức từ mới. Quay lại vào ngày mai nhé!");
+          alert(tr("app.nothingToStudy"));
           return;
         }
         setInitialSessionState(null);
@@ -174,10 +194,10 @@ export default function App() {
         setActiveView("study-session");
       } else {
         const text = await res.text();
-        alert(`API Error: ${res.status} - ${text}`);
+        alert(tr("app.loadSessionFailed", { error: `${res.status} ${text}` }));
       }
     } catch (error: any) {
-      alert(`Fetch Error: ${error.message}`);
+      alert(tr("app.loadSessionFailed", { error: error.message }));
       console.error("Failed to fetch study session", error);
     }
   };
@@ -201,7 +221,7 @@ export default function App() {
       body: JSON.stringify({ ...wordData, deckId: viewingDeckId })
     });
     if (!res.ok) {
-      alert("Không thể thêm từ: " + (await res.text()));
+      alert(tr("app.addWordFailed", { error: await res.text() }));
       return;
     }
     const saved = await res.json();
@@ -216,7 +236,7 @@ export default function App() {
       body: JSON.stringify(updatedData)
     });
     if (!res.ok) {
-      alert("Không thể cập nhật từ: " + (await res.text()));
+      alert(tr("app.updateWordFailed", { error: await res.text() }));
       return;
     }
     const saved = await res.json();
@@ -226,7 +246,7 @@ export default function App() {
   const handleDeleteWord = async (wordId: string) => {
     const res = await fetch(`/api/words/${wordId}`, { method: "DELETE" });
     if (!res.ok) {
-      alert("Không thể xóa từ: " + (await res.text()));
+      alert(tr("app.deleteWordFailed", { error: await res.text() }));
       return;
     }
     setWords(prev => prev.filter(w => w.id !== wordId));
@@ -282,7 +302,7 @@ export default function App() {
       
       if (!res.ok) {
         const errorText = await res.text();
-        alert("Error saving study results: " + errorText);
+        alert(tr("app.saveResultsFailed", { error: errorText }));
       }
       
       // Refresh words and dashboard from DB to reflect updated SRS stats
@@ -298,7 +318,7 @@ export default function App() {
       }
       fetchStudyLogs();
     } catch (err: any) {
-      alert("Failed to sync study results: " + err.message);
+      alert(tr("app.saveResultsFailed", { error: err.message }));
       console.error("Failed to sync study results", err);
     }
     
@@ -352,7 +372,7 @@ export default function App() {
         );
       }
       case "progress":
-        return <Progress stats={stats} words={words} studyLogs={studyLogs} />;
+        return <Progress stats={stats} words={words} studyLogs={studyLogs} timeSpentData={dashboardData?.timeSpentData} onReviewWeakWords={() => handleStartStudy("")} />;
       case "settings":
         return <Settings settings={settings} onSaveSettings={handleSaveSettings} />;
       case "smart-import":
@@ -387,6 +407,7 @@ export default function App() {
   };
 
   return (
+    <LanguageProvider lang={settings.uiLanguage}>
     <Layout 
       activeView={activeView} 
       setActiveView={setActiveView} 
@@ -396,5 +417,6 @@ export default function App() {
     >
       {renderContent()}
     </Layout>
+    </LanguageProvider>
   );
 }

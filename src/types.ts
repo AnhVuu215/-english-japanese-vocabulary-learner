@@ -110,9 +110,10 @@ export interface DashboardData {
     studied: number;
     mastered: number;
   }[];
+  statusCounts?: { new: number; learning: number; familiar: number; mastered: number };
   weakWords: Word[];
-  retentionData: { day: string; rate: number; total: number }[];
-  timeSpentData: { day: string; timeMs: number }[];
+  retentionData: { date: string; day: string; rate: number; total: number }[];
+  timeSpentData: { date: string; day: string; timeMs: number }[];
 }
 
 export interface StudyPlan {

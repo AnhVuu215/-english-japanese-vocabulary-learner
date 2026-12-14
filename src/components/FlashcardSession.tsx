@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState, useEffect, useRef } from "react";
 import { Word } from "../types";
 import { Volume2, Mic, Sparkles, Loader2, RefreshCw, X, Timer, Play, CheckCircle, TreePine, Sun, CloudRain, Snowflake, CloudFog } from "lucide-react";
@@ -21,6 +22,7 @@ interface FlashcardSessionProps {
 }
 
 export default function FlashcardSession({ deckId, initialState, wordsToStudy, onFinishSession, onUpdateProgress }: FlashcardSessionProps) {
+  const { t, locale } = useI18n();
   const [currentIndex, setCurrentIndex] = useState(initialState?.currentIndex || 0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [sessionResults, setSessionResults] = useState<{ wordId: string; rating: "again" | "hard" | "good" | "easy" }[]>(initialState?.sessionResults || []);
@@ -164,7 +166,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
     // @ts-ignore
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Trình duyệt không hỗ trợ Web Speech API. Vui lòng dùng Chrome hoặc Edge.");
+      alert(t("study.noSpeech"));
       return;
     }
     
@@ -226,7 +228,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
   };
 
   if (!activeWord) {
-    return <div className="text-center py-20 font-bold text-slate-500">No words to study.</div>;
+    return <div className="text-center py-20 font-bold text-slate-500">{t("study.noWords")}</div>;
   }
 
   // FOREST MODE RENDER
@@ -247,7 +249,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
         {/* Absolute Exit Button to save vertical space */}
         <button onClick={() => setIsFocusMode(false)} className={`absolute top-4 left-4 md:top-6 md:left-6 bg-white/40 backdrop-blur-md px-4 py-2.5 rounded-full flex items-center gap-2.5 ${textColor} hover:bg-white/60 transition-all active:scale-95 border border-white/30 shadow-sm z-[110]`}>
           <TreePine className="w-4 h-4" />
-          <span className="font-bold text-sm hidden md:inline">Exit Forest</span>
+          <span className="font-bold text-sm hidden md:inline">{t("study.exitForest")}</span>
         </button>
 
         {/* Weather Selector */}
@@ -265,7 +267,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
              <CloudFog className="w-4 h-4" />
           </button>
           <div className="w-px h-5 bg-black/10 dark:bg-white/30 mx-1"></div>
-          <button onClick={() => setParticlesEnabled(!particlesEnabled)} className={`p-2 rounded-full transition-colors ${!particlesEnabled ? 'bg-rose-100 text-rose-500 shadow-md' : 'text-emerald-600 hover:bg-white/50'}`} title="Toggle Particles">
+          <button onClick={() => setParticlesEnabled(!particlesEnabled)} className={`p-2 rounded-full transition-colors ${!particlesEnabled ? 'bg-rose-100 text-rose-500 shadow-md' : 'text-emerald-600 hover:bg-white/50'}`} title={t("study.toggleParticles")}>
              <Sparkles className="w-4 h-4" />
           </button>
         </div>
@@ -278,7 +280,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
             <div className={`${textColor} text-5xl font-bold tracking-widest font-mono drop-shadow-sm mt-2 transition-colors duration-1000`}>
               {Math.floor(focusTimeLeft / 60).toString().padStart(2, '0')}:{(focusTimeLeft % 60).toString().padStart(2, '0')}
             </div>
-            <p className={`${subtleTextColor} text-[10px] mt-1.5 uppercase tracking-widest font-bold transition-colors duration-1000`}>Stay Focused to Grow</p>
+            <p className={`${subtleTextColor} text-[10px] mt-1.5 uppercase tracking-widest font-bold transition-colors duration-1000`}>{t("study.stayFocused")}</p>
           </div>
 
           {/* Central Flashcard */}
@@ -296,34 +298,43 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
                 
                 {pronunciationScore !== null && (
                   <div className="absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-100 shadow-sm z-10">
-                    Score: <span className={pronunciationScore >= 80 ? "text-[#006c49]" : "text-[#ba1a1a]"}>{pronunciationScore}%</span>
+                    {t("study.score")} <span className={pronunciationScore >= 80 ? "text-[#006c49]" : "text-[#ba1a1a]"}>{pronunciationScore}%</span>
                   </div>
                 )}
 
-                <div className="bg-[#006c49]/10 text-[#006c49] px-4 py-1.5 rounded-full text-xs font-bold mb-6 uppercase tracking-widest shadow-sm border border-[#006c49]/5">Vocabulary</div>
+                <div className="bg-[#006c49]/10 text-[#006c49] px-4 py-1.5 rounded-full text-xs font-bold mb-6 uppercase tracking-widest shadow-sm border border-[#006c49]/5">{t("study.vocabulary")}</div>
                 <h2 className="text-4xl md:text-5xl font-black text-[#191c1e] mb-3">{activeWord.word}</h2>
                 <p className="text-base text-[#424754] font-medium">{activeWord.pronunciation || (activeWord.language === 'japanese' ? '日本語' : 'English')}</p>
                 
                 <button onClick={handleGetAiExplanation} className="mt-8 px-4 py-2 rounded-xl border border-[#006c49]/20 text-[#006c49] text-xs font-bold hover:bg-[#006c49]/10 transition-colors flex items-center gap-1.5 shadow-sm bg-white/50">
                   {isAiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  Show AI Hint
+                  {t("study.showAiHint")}
                 </button>
 
                 <div className="absolute bottom-8 flex flex-col items-center opacity-40 group-hover:opacity-100 transition-opacity">
                   <RefreshCw className="w-5 h-5 animate-bounce text-[#006c49] mb-1" />
-                  <p className="text-[10px] uppercase tracking-widest font-bold mt-1 text-[#424754]">Tap to flip</p>
+                  <p className="text-[10px] uppercase tracking-widest font-bold mt-1 text-[#424754]">{t("study.tapToFlip")}</p>
                 </div>
               </div>
 
               {/* Back Face */}
               <div className="absolute inset-0 w-full h-full bg-white/60 backdrop-blur-xl rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.08)] flex flex-col items-center justify-center p-8 border border-[#006c49]/20" style={{ transform: "rotateY(180deg)", backfaceVisibility: "hidden" }}>
                 <div className="w-full text-left max-h-full overflow-y-auto no-scrollbar">
-                  <h3 className="text-[10px] font-black text-[#006c49] uppercase tracking-widest mb-3">Definition</h3>
+                  <h3 className="text-[10px] font-black text-[#006c49] uppercase tracking-widest mb-3">{t("study.definition")}</h3>
                   <p className="text-xl md:text-2xl text-[#191c1e] mb-8 leading-relaxed font-bold">{activeWord.definition}</p>
                   
+                  {!aiExplanation && activeWord.sampleSentence && (
+                    <>
+                      <h3 className="text-[10px] font-black text-[#006c49]/70 uppercase tracking-widest mt-6 mb-3">{t("study.example")}</h3>
+                      <div className="mb-4 pl-3 border-l-2 border-[#006c49]/30">
+                        <p lang={activeWord.language === "japanese" ? "ja" : "en"} className="text-base text-[#424754] italic leading-relaxed font-medium mb-1">"{activeWord.sampleSentence}"</p>
+                        {activeWord.sampleSentenceTranslation && <p className="text-xs text-[#424754]/80">{activeWord.sampleSentenceTranslation}</p>}
+                      </div>
+                    </>
+                  )}
                   {aiExplanation && (
                     <>
-                      <h3 className="text-[10px] font-black text-[#006c49]/70 uppercase tracking-widest mt-6 mb-3">Example</h3>
+                      <h3 className="text-[10px] font-black text-[#006c49]/70 uppercase tracking-widest mt-6 mb-3">{t("study.example")}</h3>
                       {aiExplanation.examples?.map((ex: any, i: number) => (
                         <div key={i} className="mb-4 pl-3 border-l-2 border-[#006c49]/30">
                           <p className="text-base text-[#424754] italic leading-relaxed font-medium mb-1">"{ex.sentence}"</p>
@@ -341,7 +352,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
           {/* Interaction Controls */}
           <div className="flex items-center gap-4 w-full max-w-[360px] md:max-w-[400px]">
             <button onClick={(e) => { e.stopPropagation(); handleRating("again"); }} className="flex-1 h-14 rounded-2xl bg-[#ba1a1a]/5 border border-[#ba1a1a]/20 text-[#ba1a1a] text-lg font-bold flex items-center justify-center gap-2 hover:bg-[#ba1a1a] hover:text-white active:scale-95 transition-all shadow-sm">
-              <RefreshCw className="w-5 h-5" /> Again
+              <RefreshCw className="w-5 h-5" /> {t("study.again")}
             </button>
             
             <button onClick={(e) => { e.stopPropagation(); setIsFlipped(!isFlipped); }} className="w-14 h-14 shrink-0 rounded-full bg-[#006c49] text-white shadow-[0_8px_30px_rgba(0,0,0,0.08)] shadow-[#006c49]/30 flex items-center justify-center active:scale-90 transition-transform hover:brightness-110 border-2 border-white/20">
@@ -349,15 +360,15 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
             </button>
             
             <button onClick={(e) => { e.stopPropagation(); handleRating("good"); }} className="flex-1 h-14 rounded-2xl bg-[#006c49] text-white text-lg font-bold flex items-center justify-center gap-2 hover:brightness-110 active:scale-95 transition-all shadow-md">
-              <CheckCircle className="w-5 h-5" /> Got it
+              <CheckCircle className="w-5 h-5" /> {t("study.gotIt")}
             </button>
           </div>
           
           {/* Keyboard Shortcuts Hint */}
           <div className="flex justify-center gap-4 text-[10px] uppercase font-bold tracking-widest text-slate-500 opacity-50 mt-2">
-             <div className="flex items-center gap-1.5"><kbd className="bg-slate-200/50 px-1.5 py-0.5 rounded border border-slate-300/50 font-sans">Space</kbd> Flip</div>
-             <div className="flex items-center gap-1.5"><kbd className="bg-slate-200/50 px-1.5 py-0.5 rounded border border-slate-300/50 font-sans">1</kbd> Again</div>
-             <div className="flex items-center gap-1.5"><kbd className="bg-slate-200/50 px-1.5 py-0.5 rounded border border-slate-300/50 font-sans">3</kbd> Got it</div>
+             <div className="flex items-center gap-1.5"><kbd className="bg-slate-200/50 px-1.5 py-0.5 rounded border border-slate-300/50 font-sans">Space</kbd> {t("study.flip")}</div>
+             <div className="flex items-center gap-1.5"><kbd className="bg-slate-200/50 px-1.5 py-0.5 rounded border border-slate-300/50 font-sans">1</kbd> {t("study.again")}</div>
+             <div className="flex items-center gap-1.5"><kbd className="bg-slate-200/50 px-1.5 py-0.5 rounded border border-slate-300/50 font-sans">3</kbd> {t("study.gotIt")}</div>
           </div>
 
         </div>
@@ -373,11 +384,11 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
         {/* Left Metadata (Desktop Only) */}
         <div className="hidden md:flex md:col-span-3 flex-col gap-4">
           <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700/50 shadow-sm">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Category</p>
-            <p className="text-xl font-black text-indigo-600 dark:text-indigo-400">{activeWord.status === "learning" ? "Learning" : "Review"}</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">{t("study.status")}</p>
+            <p className="text-xl font-black text-indigo-600 dark:text-indigo-400">{t(`progress.status_${activeWord.status}`)}</p>
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700/50 shadow-sm">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Mastery Level</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">{t("study.masteryLevel")}</p>
             <div className="flex gap-1">
               <div className={`h-1.5 flex-1 rounded-full ${activeWord.easeFactor && activeWord.easeFactor >= 1.3 ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`}></div>
               <div className={`h-1.5 flex-1 rounded-full ${activeWord.easeFactor && activeWord.easeFactor >= 2.0 ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`}></div>
@@ -393,7 +404,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
           <div className="w-full flex justify-end relative z-20">
             {!showTimeSelector ? (
               <button onClick={() => setShowTimeSelector(true)} className="px-4 py-2 rounded-xl flex items-center gap-2 text-emerald-600 font-bold bg-emerald-50 hover:bg-emerald-100 transition-colors shadow-sm border border-emerald-100 active:scale-95">
-                 <Timer className="w-4 h-4" /> Enter Forest Mode
+                 <Timer className="w-4 h-4" /> {t("study.enterForest")}
               </button>
             ) : (
               <div className="flex items-center gap-2 bg-white p-2 rounded-xl shadow-lg border border-emerald-100 animate-in fade-in slide-in-from-right-4">
@@ -402,11 +413,11 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
                     value={selectedDuration} 
                     onChange={(e) => setSelectedDuration(Number(e.target.value))}
                  >
-                    <option value={10 * 60}>10 min Focus</option>
-                    <option value={15 * 60}>15 min Focus</option>
-                    <option value={25 * 60}>25 min Focus</option>
-                    <option value={45 * 60}>45 min Focus</option>
-                    <option value={60 * 60}>60 min Focus</option>
+                    <option value={10 * 60}>{t("study.focusMinutes", { count: 10 })}</option>
+                    <option value={15 * 60}>{t("study.focusMinutes", { count: 15 })}</option>
+                    <option value={25 * 60}>{t("study.focusMinutes", { count: 25 })}</option>
+                    <option value={45 * 60}>{t("study.focusMinutes", { count: 45 })}</option>
+                    <option value={60 * 60}>{t("study.focusMinutes", { count: 60 })}</option>
                  </select>
                  <button onClick={() => { setFocusTimeLeft(selectedDuration); setIsFocusMode(true); setShowTimeSelector(false); }} className="p-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors shadow-sm">
                     <Play className="w-4 h-4 fill-current" />
@@ -432,29 +443,38 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
                 
                 {pronunciationScore !== null && (
                   <div className="absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-xs font-bold bg-slate-50 text-slate-600 border border-slate-100 shadow-sm z-10">
-                    Score: <span className={pronunciationScore >= 80 ? "text-emerald-500" : "text-rose-500"}>{pronunciationScore}%</span>
+                    {t("study.score")} <span className={pronunciationScore >= 80 ? "text-emerald-500" : "text-rose-500"}>{pronunciationScore}%</span>
                   </div>
                 )}
 
-                <div className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider mb-6 z-10">Vocabulary</div>
+                <div className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider mb-6 z-10">{t("study.vocabulary")}</div>
                 <h2 className="text-4xl md:text-5xl font-black text-slate-900 dark:text-white mb-3 tracking-tight z-10">{activeWord.word}</h2>
                 <p className="text-base text-slate-400 font-medium z-10">{activeWord.language === 'japanese' ? '日本語' : 'English'}</p>
                 
                 <div className="absolute bottom-8 flex flex-col items-center opacity-40 group-hover:opacity-100 transition-opacity z-10">
                   <RefreshCw className="w-5 h-5 mb-2 opacity-50 text-indigo-400" />
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Tap to flip</p>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t("study.tapToFlip")}</p>
                 </div>
               </div>
               
               {/* Back Face */}
               <div className="absolute inset-0 w-full h-full bg-white dark:bg-[#191c1e] border border-indigo-200 dark:border-indigo-900/30 shadow-[0_4px_20px_rgba(0,0,0,0.05)] rounded-2xl flex flex-col items-start justify-center p-8 transition-all duration-300" style={{ transform: "rotateY(180deg)", backfaceVisibility: "hidden" }}>
                 <div className="w-full text-left overflow-y-auto max-h-full no-scrollbar z-10">
-                  <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest mb-3">Definition</h3>
+                  <h3 className="text-[10px] font-black text-indigo-600 uppercase tracking-widest mb-3">{t("study.definition")}</h3>
                   <p className="text-xl md:text-2xl text-slate-900 dark:text-white mb-8 leading-relaxed font-bold">{activeWord.definition}</p>
                   
+                  {!aiExplanation && activeWord.sampleSentence && (
+                    <div>
+                      <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-3">{t("study.example")}</h3>
+                      <div className="border-l-2 border-emerald-200 dark:border-emerald-900/50 pl-3">
+                        <p lang={activeWord.language === "japanese" ? "ja" : "en"} className="text-sm md:text-base font-medium italic mb-1 text-slate-700 dark:text-slate-300">"{activeWord.sampleSentence}"</p>
+                        {activeWord.sampleSentenceTranslation && <p className="text-xs text-slate-500">{activeWord.sampleSentenceTranslation}</p>}
+                      </div>
+                    </div>
+                  )}
                   {aiExplanation && (
                     <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                      <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-3">Example Usage</h3>
+                      <h3 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-3">{t("study.example")}</h3>
                       <div className="space-y-4">
                         {aiExplanation.examples?.map((ex: any, i: number) => (
                           <div key={i} className="border-l-2 border-emerald-200 dark:border-emerald-900/50 pl-3">
@@ -475,26 +495,26 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
             {isFlipped ? (
               <div className="flex w-full gap-2 mt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <button onClick={(e) => { e.stopPropagation(); handleRating("again"); }} className="flex-1 h-14 rounded-xl flex flex-col items-center justify-center transition-all shadow-sm hover:scale-[1.02] active:scale-95 bg-rose-50 dark:bg-rose-900/20 text-rose-600 hover:bg-rose-100 border border-rose-200 dark:border-rose-900/50">
-                  <span className="font-black text-sm">Again</span>
-                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">Key 1</span>
+                  <span className="font-black text-sm">{t("study.again")}</span>
+                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">{t("study.key", { n: 1 })}</span>
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); handleRating("hard"); }} className="flex-1 h-14 rounded-xl flex flex-col items-center justify-center transition-all shadow-sm hover:scale-[1.02] active:scale-95 bg-orange-50 dark:bg-orange-900/20 text-orange-600 hover:bg-orange-100 border border-orange-200 dark:border-orange-900/50">
-                  <span className="font-black text-sm">Hard</span>
-                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">Key 2</span>
+                  <span className="font-black text-sm">{t("study.hard")}</span>
+                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">{t("study.key", { n: 2 })}</span>
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); handleRating("good"); }} className="flex-1 h-14 rounded-xl flex flex-col items-center justify-center transition-all shadow-sm hover:scale-[1.02] active:scale-95 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-900/50">
-                  <span className="font-black text-sm">Good</span>
-                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">Key 3</span>
+                  <span className="font-black text-sm">{t("study.good")}</span>
+                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">{t("study.key", { n: 3 })}</span>
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); handleRating("easy"); }} className="flex-1 h-14 rounded-xl flex flex-col items-center justify-center transition-all shadow-sm hover:scale-[1.02] active:scale-95 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-900/50">
-                  <span className="font-black text-sm">Easy</span>
-                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">Key 4</span>
+                  <span className="font-black text-sm">{t("study.easy")}</span>
+                  <span className="text-[9px] opacity-70 font-bold uppercase tracking-widest">{t("study.key", { n: 4 })}</span>
                 </button>
               </div>
             ) : (
               <div className="flex items-center gap-4 w-full justify-center h-14 mt-2 opacity-50">
                 <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500 uppercase tracking-widest">
-                  <kbd className="px-2 py-1 rounded border shadow-sm font-sans bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">Space</kbd> to Flip Card
+                  <kbd className="px-2 py-1 rounded border shadow-sm font-sans bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">Space</kbd> {t("study.toFlip")}
                 </div>
               </div>
             )}
@@ -505,7 +525,7 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
         <div className="hidden md:flex md:col-span-3 flex-col gap-4">
           <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700/50 shadow-sm relative overflow-hidden">
             <div className="flex justify-between items-center mb-3">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">AI Assistant</p>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">{t("study.aiAssistant")}</p>
               <button onClick={handleGetAiExplanation} className="text-indigo-600 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 p-1.5 rounded-lg transition-colors z-10 bg-indigo-50 dark:bg-indigo-900/20">
                 {isAiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               </button>
@@ -516,15 +536,15 @@ export default function FlashcardSession({ deckId, initialState, wordsToStudy, o
                 <p>{aiExplanation.explanation}</p>
               </div>
             ) : (
-              <p className="text-xs text-slate-400 mt-2 font-medium">Click the sparkles to generate grammar context and sentences.</p>
+              <p className="text-xs text-slate-400 mt-2 font-medium">{t("study.aiPrompt")}</p>
             )}
             {!aiExplanation && <div className="absolute -right-4 -bottom-4 opacity-5"><Sparkles className="w-24 h-24 text-indigo-600" /></div>}
           </div>
 
           <div className="h-40 rounded-xl overflow-hidden relative border border-slate-200 dark:border-slate-700/50 shadow-sm">
-            <img src={`https://image.pollinations.ai/prompt/abstract%20visual%20representation%20of%20${encodeURIComponent(activeWord.word)}?width=400&height=300&nologo=true`} className="w-full h-full object-cover" alt="Visual context" onError={(e) => { e.currentTarget.src = `https://picsum.photos/seed/${encodeURIComponent(activeWord.word)}/400/300`; }} />
+            <img src={`https://image.pollinations.ai/prompt/abstract%20visual%20representation%20of%20${encodeURIComponent(activeWord.word)}?width=400&height=300&nologo=true`} className="w-full h-full object-cover" alt={t("study.visualAlt")} onError={(e) => { e.currentTarget.src = `https://picsum.photos/seed/${encodeURIComponent(activeWord.word)}/400/300`; }} />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 to-transparent"></div>
-            <p className="absolute bottom-3 left-3 text-white text-[10px] font-black uppercase tracking-widest">Visual Context</p>
+            <p className="absolute bottom-3 left-3 text-white text-[10px] font-black uppercase tracking-widest">{t("study.visualContext")}</p>
           </div>
         </div>
 

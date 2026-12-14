@@ -50,6 +50,10 @@ router.get("/api/dashboard", async (req, res) => {
 
     // 4. Deck Stats (Optimized using Aggregation)
     const decks = await Deck.find().lean();
+    const statusRows = await Word.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]);
+    const statusCounts = { new: 0, learning: 0, familiar: 0, mastered: 0 } as Record<string, number>;
+    for (const row of statusRows) if (row._id in statusCounts) statusCounts[row._id] = row.n;
+
     const aggregatedStats = await Word.aggregate([
       {
         $group: {
@@ -91,9 +95,10 @@ router.get("/api/dashboard", async (req, res) => {
       const log: any = logByDate.get(date);
       const total = log?.totalReviews || 0;
       const rate = total > 0 ? (log.correctReviews / total) * 100 : 0;
-      return { day: fromDateKey(date).toLocaleDateString("en-US", { weekday: "short" }), rate, total };
+      return { date, day: fromDateKey(date).toLocaleDateString("en-US", { weekday: "short" }), rate, total };
     });
     const timeSpentData = last7Days.map((date) => ({
+      date,
       day: fromDateKey(date).toLocaleDateString("en-US", { weekday: "short" }),
       timeMs: timeByDate.get(date) || 0,
     }));
@@ -104,6 +109,7 @@ router.get("/api/dashboard", async (req, res) => {
       dueWordsCount,
       newWordsCount,
       deckStats,
+      statusCounts,
       weakWords,
       retentionData,
       timeSpentData

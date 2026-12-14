@@ -1,3 +1,5 @@
+import { fromDateKey } from "../../shared/date";
+import { useI18n } from "../i18n";
 import React, { useState, useEffect } from "react";
 import { ArrowRight, Trophy, Plus, AlertTriangle, Clock, X, Flame, ChevronDown } from "lucide-react";
 import { Deck, DashboardData, UserSettings } from "../types";
@@ -12,6 +14,7 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ decks, dashboardData, settings, onCreateDeck, onSelectDeck, onStartStudy }: DashboardProps) {
+  const { t, locale } = useI18n();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [dailyDetails, setDailyDetails] = useState<any[]>([]);
   const [isDetailsLoading, setIsDetailsLoading] = useState(false);
@@ -64,15 +67,16 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
   const totalStudied = deckStats.reduce((acc, stat) => acc + stat.studied, 0);
   const totalMasteredCount = deckStats.reduce((acc, stat) => acc + stat.mastered, 0);
   const totalWords = deckStats.reduce((acc, stat) => acc + stat.total, 0) || 1;
-  const reviewCount = totalStudied - totalMasteredCount;
-  const learningCount = Math.floor(reviewCount * 0.4); 
-  const newCount = newWordsCount;
+  const counts = dashboardData.statusCounts ?? { new: 0, learning: 0, familiar: 0, mastered: totalMasteredCount };
+  const masteredCount = counts.mastered;
+  const reviewCount = counts.familiar;
+  const learningCount = counts.learning;
+  const newCount = counts.new;
 
   const userLevel = Math.floor(totalStudied / 20) + 1;
 
   const getStreakDays = () => {
     const days = [];
-    const daysOfWeek = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     const studiedToday = dailyProgress > 0;
     
     for (let i = 4; i >= 0; i--) {
@@ -84,7 +88,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
       const isStudied = studiedToday ? (daysAgo < streak) : (daysAgo > 0 && daysAgo <= streak);
       
       days.push({
-        label: isToday ? 'T' : (i === 1 ? 'Y' : daysOfWeek[d.getDay()]),
+        label: d.toLocaleDateString(locale, { weekday: 'narrow' }),
         isStudied,
         isToday
       });
@@ -115,7 +119,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
         <div className={`h-32 w-full relative overflow-hidden ${gradientClass}`}>
           <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white to-transparent mix-blend-overlay group-hover:scale-110 transition-transform duration-700"></div>
           <div className="absolute bottom-2 left-2 px-2 py-0.5 bg-black/30 backdrop-blur-md rounded text-[10px] font-bold text-white uppercase tracking-wider">
-            {deck.language === "english" ? "English" : "Japanese"}
+            {deck.language === "english" ? t("dashboard.english") : t("dashboard.japanese")}
           </div>
         </div>
         <div className="p-5 flex-1 flex flex-col">
@@ -125,20 +129,20 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
               <div className="text-[11px] text-slate-500 font-medium space-y-1">
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-emerald-300"></div>
-                  <span>Studied: <span className="text-slate-700 dark:text-slate-300 font-bold">{studied}</span></span>
+                  <span>{t("dashboard.studied")} <span className="text-slate-700 dark:text-slate-300 font-bold">{studied}</span></span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-emerald-600"></div>
-                  <span>Mastered: <span className="text-slate-700 dark:text-slate-300 font-bold">{mastered}</span></span>
+                  <span>{t("dashboard.mastered")} <span className="text-slate-700 dark:text-slate-300 font-bold">{mastered}</span></span>
                 </div>
               </div>
               <div className="text-[10px] font-bold text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 px-2 py-1 rounded-md">
-                Total: {total}
+                {t("dashboard.total", { count: total })}
               </div>
             </div>
             <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden flex">
-              <div className="bg-emerald-600 h-full transition-all duration-500" style={{ width: `${masteredPercent}%` }} title="Mastered" />
-              <div className="bg-emerald-300 h-full transition-all duration-500" style={{ width: `${learningPercent}%` }} title="Learning" />
+              <div className="bg-emerald-600 h-full transition-all duration-500" style={{ width: `${masteredPercent}%` }} title={t("progress.status_mastered")} />
+              <div className="bg-emerald-300 h-full transition-all duration-500" style={{ width: `${learningPercent}%` }} title={t("progress.status_learning")} />
             </div>
           </div>
         </div>
@@ -192,13 +196,13 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
       {/* Header Section */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div className="space-y-2">
-          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Welcome back, {settings.displayName}! 👋</h1>
-          <p className="text-sm text-slate-500 font-medium mt-1">Ready to expand your vocabulary today?</p>
+          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{t("dashboard.welcome", { name: settings.displayName })}</h1>
+          <p className="text-sm text-slate-500 font-medium mt-1">{t("dashboard.tagline")}</p>
         </div>
         <div className="bg-emerald-300 text-emerald-950 px-5 py-2.5 rounded-full flex items-center gap-2 shadow-sm shrink-0">
           <Trophy className="h-4 w-4" />
           <div className="flex flex-col">
-            <span className="text-[10px] font-bold uppercase tracking-wider leading-none">Level</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider leading-none">{t("dashboard.level")}</span>
             <span className="text-sm font-black leading-none mt-0.5">{userLevel}</span>
           </div>
         </div>
@@ -208,7 +212,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Daily Progress */}
         <div className="bg-white dark:bg-[#191c1e] rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col items-center justify-center text-center">
-          <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6">Daily Progress</h3>
+          <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6">{t("dashboard.dailyProgress")}</h3>
           <div className="relative w-32 h-32 flex items-center justify-center mb-6">
             <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
               <circle cx="50" cy="50" r="40" className="stroke-slate-100 dark:stroke-slate-800" strokeWidth="12" fill="none" />
@@ -218,17 +222,17 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
                 strokeWidth="12" 
                 fill="none" 
                 strokeDasharray="251.2" 
-                strokeDashoffset={251.2 - (251.2 * dailyProgress) / dailyGoal}
+                strokeDashoffset={251.2 - (251.2 * Math.min(dailyProgress, dailyGoal)) / Math.max(1, dailyGoal)}
                 strokeLinecap="round"
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-3xl font-black text-indigo-600">{dailyProgress}</span>
-              <span className="text-[10px] font-bold text-slate-400">/ {dailyGoal} words</span>
+              <span className="text-[10px] font-bold text-slate-400">{t("dashboard.ofGoal", { goal: dailyGoal })}</span>
             </div>
           </div>
           <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
-            {dailyGoal > dailyProgress ? `${dailyGoal - dailyProgress} more to hit your goal!` : "Goal achieved! Great job!"}
+            {dailyGoal > dailyProgress ? t("dashboard.moreToGoal", { count: dailyGoal - dailyProgress }) : t("dashboard.goalAchieved")}
           </p>
         </div>
 
@@ -238,10 +242,10 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
             <svg viewBox="0 0 24 24" fill="currentColor" className="w-48 h-48"><path d="M17.66 11.2C17.66 17.4 13.06 21 8 21C2.94 21 0.44 16.5 0.44 13.2C0.44 9 5.34 5.9 8 0C7.2 4.1 11.76 6 12.66 9.7C13.26 12 11.66 14.1 9.76 15C10.76 15.3 12.16 15.1 13.06 14.2C14.06 13.2 14.16 11.8 14.16 11.8C15.86 13.2 17.66 15.9 17.66 11.2Z" /></svg>
           </div>
           <div className="text-center mt-2 z-10">
-            <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6">Daily Streak</h3>
+            <h3 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-6">{t("dashboard.dailyStreak")}</h3>
             <div className="flex items-baseline justify-center gap-1 mb-10">
               <span className="text-5xl font-black text-slate-800 dark:text-white tracking-tighter">{streak}</span>
-              <span className="text-base font-bold text-slate-500">days</span>
+              <span className="text-base font-bold text-slate-500">{t("dashboard.days")}</span>
             </div>
           </div>
           <div className="flex justify-center gap-2 z-10">
@@ -265,16 +269,16 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
             <svg className="w-32 h-32" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
           </div>
           <div className="z-10">
-            <h3 className="text-xl font-black mb-3">Ready to Focus?</h3>
+            <h3 className="text-xl font-black mb-3">{t("dashboard.readyToFocus")}</h3>
             <p className="text-indigo-100 text-sm font-medium leading-relaxed max-w-[90%]">
-              Your personalized study session is waiting with {dueWordsCount} reviews and {newWordsCount} new words.
+              {t("dashboard.sessionWaiting", { due: dueWordsCount, new: newWordsCount })}
             </p>
           </div>
           <button 
-            onClick={() => onStartStudy(decks[0]?.id || "")}
+            onClick={() => onStartStudy("")}
             className="w-full mt-6 bg-white hover:bg-slate-50 text-indigo-600 py-3.5 rounded-xl font-black flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm z-10"
           >
-            Start Daily Session
+            {t("dashboard.startSession")}
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -284,8 +288,8 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
       <section className="bg-white dark:bg-[#191c1e] p-6 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden relative">
         <div className="flex justify-between items-start md:items-center mb-6">
           <div>
-            <h2 className="text-lg font-black text-slate-900 dark:text-white">Activity Heatmap</h2>
-            <p className="text-xs font-medium text-slate-500 mt-1">Study consistency for {selectedYear}</p>
+            <h2 className="text-lg font-black text-slate-900 dark:text-white">{t("dashboard.heatmap")}</h2>
+            <p className="text-xs font-medium text-slate-500 mt-1">{t("dashboard.consistencyFor", { year: selectedYear })}</p>
           </div>
           <div className="relative">
             <button 
@@ -321,11 +325,11 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
             {/* Day Labels (Left) */}
             <div className="flex flex-col gap-1 text-[10px] font-bold text-slate-400 pr-2 shrink-0 pt-6">
               <span className="h-3.5 flex items-center"></span>
-              <span className="h-3.5 flex items-center">Mon</span>
+              <span className="h-3.5 flex items-center">{new Date(2024, 0, 1).toLocaleDateString(locale, { weekday: "short" })}</span>
               <span className="h-3.5 flex items-center"></span>
-              <span className="h-3.5 flex items-center">Wed</span>
+              <span className="h-3.5 flex items-center">{new Date(2024, 0, 3).toLocaleDateString(locale, { weekday: "short" })}</span>
               <span className="h-3.5 flex items-center"></span>
-              <span className="h-3.5 flex items-center">Fri</span>
+              <span className="h-3.5 flex items-center">{new Date(2024, 0, 5).toLocaleDateString(locale, { weekday: "short" })}</span>
               <span className="h-3.5 flex items-center"></span>
             </div>
             
@@ -347,7 +351,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
                         const dateObj = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
                         labels.push(
                           <span key={`month-${wi}`} className="absolute" style={{ left: `${wi * 1.125}rem` }}>
-                            {dateObj.toLocaleString('en-US', { month: 'short' })}
+                            {dateObj.toLocaleString(locale, { month: 'short' })}
                           </span>
                         );
                       }
@@ -381,12 +385,10 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
                               
                               const [y, m, d] = day.date.split('-');
                               const dateObj = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
-                              const dayNum = dateObj.getDate();
-                              const suffix = dayNum % 10 === 1 && dayNum !== 11 ? 'st' : dayNum % 10 === 2 && dayNum !== 12 ? 'nd' : dayNum % 10 === 3 && dayNum !== 13 ? 'rd' : 'th';
-                              const monthName = dateObj.toLocaleString('en-US', { month: 'long' });
-                              const text = day.reviews === 0 
-                                ? `No contributions on ${monthName} ${dayNum}${suffix}.` 
-                                : `${day.reviews} contributions on ${monthName} ${dayNum}${suffix}.`;
+                              const date = dateObj.toLocaleDateString(locale, { day: 'numeric', month: 'long' });
+                              const text = day.reviews === 0
+                                ? t("dashboard.noContributions", { date })
+                                : t("dashboard.contributions", { count: day.reviews, date });
                               
                               setTooltip({ 
                                 visible: true, 
@@ -409,9 +411,9 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
         </div>
         
         <div className="flex justify-between items-center mt-2 text-[11px] text-slate-500">
-          <a href="#" className="hover:text-indigo-600 transition-colors">Learn how we count reviews</a>
+          <span />
           <div className="flex items-center gap-1.5">
-            <span>Less</span>
+            <span>{t("dashboard.less")}</span>
             <div className="flex gap-1">
               <div className="w-3 h-3 rounded-[2px] bg-[#ebedf0] dark:bg-[#161b22]"></div>
               <div className="w-3 h-3 rounded-[2px] bg-[#9be9a8] dark:bg-[#0e4429]"></div>
@@ -419,7 +421,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
               <div className="w-3 h-3 rounded-[2px] bg-[#30a14e] dark:bg-[#26a641]"></div>
               <div className="w-3 h-3 rounded-[2px] bg-[#216e39] dark:bg-[#39d353]"></div>
             </div>
-            <span>More</span>
+            <span>{t("dashboard.more")}</span>
           </div>
         </div>
       </section>
@@ -436,7 +438,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
         {/* Left Column: Your Study Decks */}
         <div className="lg:col-span-8 space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-black text-slate-800 dark:text-white">Your Study Decks</h2>
+            <h2 className="text-xl font-black text-slate-800 dark:text-white">{t("dashboard.yourDecks")}</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {decks.map(renderDeckCard)}
@@ -447,7 +449,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
               <div className="w-12 h-12 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
                 <Plus className="w-6 h-6 text-slate-400" />
               </div>
-              <span className="text-sm font-bold">Create New Deck</span>
+              <span className="text-sm font-bold">{t("dashboard.createDeck")}</span>
             </div>
           </div>
         </div>
@@ -456,20 +458,20 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
         <div className="lg:col-span-4 space-y-6 flex flex-col">
           {/* Mastery Distribution */}
           <section className="bg-white dark:bg-[#191c1e] p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col">
-            <h2 className="text-lg font-black text-slate-900 dark:text-white mb-6">Mastery Overall</h2>
+            <h2 className="text-lg font-black text-slate-900 dark:text-white mb-6">{t("dashboard.masteryOverall")}</h2>
             <div className="flex-1 flex flex-col justify-center gap-4">
               <div className="space-y-2">
                 <div className="flex justify-between text-sm font-bold">
-                  <span className="text-slate-500">Mastered</span>
-                  <span className="text-emerald-600">{totalMasteredCount}</span>
+                  <span className="text-slate-500">{t("progress.status_mastered")}</span>
+                  <span className="text-emerald-600">{masteredCount}</span>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500 transition-all duration-1000" style={{ width: `${(totalMasteredCount / totalWords) * 100}%` }}></div>
+                  <div className="h-full bg-emerald-500 transition-all duration-1000" style={{ width: `${(masteredCount / totalWords) * 100}%` }}></div>
                 </div>
               </div>
               <div className="space-y-2">
                 <div className="flex justify-between text-sm font-bold">
-                  <span className="text-slate-500">Review</span>
+                  <span className="text-slate-500">{t("progress.status_familiar")}</span>
                   <span className="text-indigo-600">{reviewCount}</span>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -478,7 +480,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
               </div>
               <div className="space-y-2">
                 <div className="flex justify-between text-sm font-bold">
-                  <span className="text-slate-500">Learning</span>
+                  <span className="text-slate-500">{t("progress.status_learning")}</span>
                   <span className="text-amber-500">{learningCount}</span>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -487,7 +489,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
               </div>
               <div className="space-y-2">
                 <div className="flex justify-between text-sm font-bold">
-                  <span className="text-slate-500">New</span>
+                  <span className="text-slate-500">{t("progress.status_new")}</span>
                   <span className="text-slate-400">{newCount}</span>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -502,12 +504,12 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
             <div className="flex justify-between items-center mb-4">
               <div className="flex items-center gap-2 text-rose-600">
                 <AlertTriangle className="w-5 h-5" />
-                <h3 className="font-black">Weak Words</h3>
+                <h3 className="font-black">{t("progress.weakWords")}</h3>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
               {weakWords.length === 0 ? (
-                <p className="text-xs font-medium text-slate-500 text-center py-4">Great job! No weak words found right now.</p>
+                <p className="text-xs font-medium text-slate-500 text-center py-4">{t("progress.noWeakWords")}</p>
               ) : (
                 weakWords.map((word, idx) => (
                   <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-[#101415] rounded-xl border border-slate-100 dark:border-slate-800">
@@ -516,7 +518,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
                       <p className="text-[10px] text-slate-500 line-clamp-1">{word.definition}</p>
                     </div>
                     <div className="text-right shrink-0 ml-2">
-                      <p className="text-[10px] font-black uppercase text-rose-500 bg-rose-50 dark:bg-rose-900/20 px-2 py-1 rounded">EF: {word.easeFactor?.toFixed(1) || '2.5'}</p>
+                      <p className="text-[10px] font-black uppercase text-rose-500 bg-rose-50 dark:bg-rose-900/20 px-2 py-1 rounded">{t("progress.ease", { value: (word.easeFactor ?? 2.5).toFixed(1) })}</p>
                     </div>
                   </div>
                 ))
@@ -532,8 +534,8 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
           <div className="bg-white dark:bg-[#121212] w-full max-w-2xl rounded-3xl p-8 border border-indigo-100 dark:border-indigo-900/30 shadow-2xl flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center mb-6">
               <div>
-                <h3 className="text-xl font-black text-slate-900 dark:text-white">Review Details</h3>
-                <p className="text-sm text-indigo-600 font-bold mt-1">{new Date(selectedDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                <h3 className="text-xl font-black text-slate-900 dark:text-white">{t("progress.reviewDetails")}</h3>
+                <p className="text-sm text-indigo-600 font-bold mt-1">{fromDateKey(selectedDate).toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
               </div>
               <button onClick={() => setSelectedDate(null)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer">
                 <X className="w-6 h-6 text-slate-400" />
@@ -546,7 +548,7 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
               ) : dailyDetails.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
                   <div className="p-4 bg-slate-50 dark:bg-slate-800 rounded-full"><Clock className="w-8 h-8 text-slate-300" /></div>
-                  <p className="text-base font-medium text-slate-500">No specific word data found for this date.</p>
+                  <p className="text-base font-medium text-slate-500">{t("progress.noDetails")}</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3">
@@ -558,11 +560,11 @@ export default function Dashboard({ decks, dashboardData, settings, onCreateDeck
                       </div>
                       <div className="flex items-center gap-4 text-right">
                         <div className="flex flex-col">
-                          <span className="text-[10px] font-black uppercase text-slate-400">Reps</span>
+                          <span className="text-[10px] font-black uppercase text-slate-400">{t("progress.reps")}</span>
                           <span className="text-sm font-bold text-slate-700 dark:text-slate-300">{item.reviewCount}</span>
                         </div>
                         <span className={`text-[10px] font-black uppercase px-2 py-1.5 rounded-lg ${item.lastRating === 'easy' ? 'bg-emerald-100 text-emerald-700' : item.lastRating === 'good' ? 'bg-indigo-100 text-indigo-700' : item.lastRating === 'hard' ? 'bg-orange-100 text-orange-700' : 'bg-rose-100 text-rose-700'}`}>
-                          {item.lastRating || 'studied'}
+                          {t(`progress.rating_${item.lastRating || "studied"}`)}
                         </span>
                       </div>
                     </div>

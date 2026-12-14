@@ -95,7 +95,11 @@ router.post("/api/study-results", validateBody(schemas.studyResults), async (req
         title: "Study Session Completed",
         message: `Great job! You just reviewed ${totalReviews} cards. Accuracy: ${accuracy}%`,
         type: "report",
-        metadata: { progress: accuracy }
+        // The client renders title/message from these keys in the user's language.
+        metadata: {
+          progress: accuracy,
+          i18n: { title: "notifications.title_sessionDone", message: "notifications.msg_sessionDone", params: { count: totalReviews, accuracy } },
+        }
       });
     }
 
