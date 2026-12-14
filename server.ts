@@ -26,6 +26,7 @@ app.disable("x-powered-by");
 // File uploads for Smart Import arrive as base64 JSON; everything else is small.
 // body-parser skips bodies that were already parsed, so the larger limit applies only here.
 app.use("/api/ai/smart-import/file", express.json({ limit: "30mb" }));
+app.use("/api/settings/restore", express.json({ limit: "200mb" }));
 app.use(express.json({ limit: "6mb" }));
 
 // AI endpoints cost money/quota: cap them per client.

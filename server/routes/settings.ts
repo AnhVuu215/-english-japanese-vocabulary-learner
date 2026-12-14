@@ -10,6 +10,9 @@ import StudyPlan from "../../database/models/StudyPlan";
 
 import { validateBody, schemas } from "../lib/validate";
 
+import { exportAll, restoreAll, writeSnapshot, BackupValidationError } from "../lib/backup";
+import { toDateKey } from "../../shared/date";
+
 const router = Router();
 
 // --- Settings API ---
@@ -43,6 +46,7 @@ router.put("/api/settings", validateBody(schemas.settings), async (req, res) => 
 // Settings: Reset Progress
 router.post("/api/settings/reset-progress", async (req, res) => {
   try {
+    await writeSnapshot("before-reset");
     await StudyLog.deleteMany({});
     await ReviewHistory.deleteMany({});
     
@@ -64,6 +68,7 @@ router.post("/api/settings/reset-progress", async (req, res) => {
 // Settings: Delete All Data
 router.delete("/api/settings/delete-all-data", async (req, res) => {
   try {
+    await writeSnapshot("before-delete-all");
     await Deck.deleteMany({});
     await Word.deleteMany({});
     await StudyLog.deleteMany({});
@@ -137,6 +142,31 @@ router.post("/api/settings/import-csv", validateBody(schemas.importCsv), async (
 
     res.json({ success: true, count: wordsToInsert.length, deckId: targetDeckId });
   } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Settings: Full JSON backup (all collections, ids preserved)
+router.get("/api/settings/backup", async (req, res) => {
+  try {
+    const backup = await exportAll();
+    res.attachment(`vocab-backup-${toDateKey()}.json`);
+    res.json(backup);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Settings: Restore from a JSON backup (replaces everything; snapshot + rollback on failure)
+router.post("/api/settings/restore", async (req, res) => {
+  try {
+    const result = await restoreAll(req.body);
+    res.json({ success: true, ...result });
+  } catch (error: any) {
+    if (error instanceof BackupValidationError) {
+      return res.status(400).json({ error: error.message, issues: error.issues });
+    }
+    console.error("Restore error:", error);
     res.status(500).json({ error: error.message });
   }
 });

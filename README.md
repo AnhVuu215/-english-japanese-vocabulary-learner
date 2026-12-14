@@ -18,6 +18,12 @@
 > **Bảo mật:** API không có đăng nhập, nên server mặc định chỉ nghe trên `127.0.0.1` (chỉ máy này truy cập được).
 > Muốn mở cho thiết bị khác trong mạng (ví dụ điện thoại), đặt `HOST=0.0.0.0` trong `.env` — chỉ làm vậy trên mạng tin cậy.
 
+## Sao lưu dữ liệu
+
+**Cài đặt → Quản lý dữ liệu → Tải bản sao lưu** xuất toàn bộ dữ liệu (bộ thẻ, từ, tiến độ SRS, lịch sử ôn, lịch học, cài đặt) ra một file JSON; **Khôi phục từ file** thay thế dữ liệu hiện tại bằng file đó.
+
+Trước mỗi thao tác phá huỷ (khôi phục, đặt lại tiến độ, xoá toàn bộ), server tự lưu snapshot vào `backups/` (giữ 10 bản mới nhất, không commit lên git). Có thể khôi phục lại từ các file này bằng chính nút "Khôi phục từ file".
+
 ## Scripts
 
 | Lệnh | Mô tả |

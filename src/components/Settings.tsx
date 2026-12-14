@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { User, Brain, Bell, Palette, Database, AlertTriangle, Upload, Download, Camera, Globe, ChevronDown } from "lucide-react";
+import { User, Brain, Bell, Palette, Database, AlertTriangle, Upload, Download, Camera, Globe, ChevronDown, ArchiveRestore, Archive } from "lucide-react";
 
 import { UserSettings } from "../types";
 import { useTranslation, Language } from "../translations";
@@ -50,6 +50,56 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
 
   const handleExportCsv = () => {
     window.location.href = "/api/settings/export-csv";
+  };
+
+  const handleBackup = () => {
+    window.location.href = "/api/settings/backup";
+  };
+
+  const handleRestore = () => {
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.onchange = async (e: any) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      let backup: any;
+      try {
+        backup = JSON.parse(await file.text());
+      } catch {
+        alert(t('settings.restoreInvalidFile'));
+        return;
+      }
+      const c = backup?.counts || {};
+      const summary = t('settings.restoreSummary')
+        .replace('{decks}', String(c.decks ?? '?'))
+        .replace('{words}', String(c.words ?? '?'))
+        .replace('{date}', backup?.exportedAt ? new Date(backup.exportedAt).toLocaleString() : '?');
+      if (!window.confirm(`${summary}\n\n${t('settings.confirmRestore')}`)) return;
+
+      setIsProcessing(true);
+      try {
+        const res = await fetch("/api/settings/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(backup)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          alert(t('settings.restoreSuccess').replace('{words}', String(data.counts?.words ?? 0)));
+          window.location.reload();
+        } else {
+          const details = Array.isArray(data.issues) && data.issues.length ? `\n\n${data.issues.slice(0, 5).join('\n')}` : '';
+          alert(`${data.error || t('settings.errorGeneric')}${details}`);
+        }
+      } catch (error) {
+        console.error("Restore error", error);
+        alert(t('settings.errorGeneric'));
+      } finally {
+        setIsProcessing(false);
+      }
+    };
+    fileInput.click();
   };
 
   const handleResetProgress = async () => {
@@ -352,6 +402,31 @@ export default function Settings({ settings, onSaveSettings }: SettingsProps) {
             >
               <Download className="w-4 h-4" /> {t('settings.exportCsv')}
             </button>
+          </div>
+
+          <div className="h-px bg-slate-100 w-full"></div>
+
+          <div className="space-y-3">
+            <div>
+              <p className="text-sm font-bold text-slate-700">{t('settings.fullBackup')}</p>
+              <p className="text-[11px] text-slate-500 font-medium">{t('settings.fullBackupDesc')}</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                onClick={handleBackup}
+                disabled={isProcessing}
+                className="w-full py-3.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Archive className="w-4 h-4" /> {t('settings.backupBtn')}
+              </button>
+              <button
+                onClick={handleRestore}
+                disabled={isProcessing}
+                className="w-full py-3.5 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:border-indigo-600 hover:text-indigo-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <ArchiveRestore className="w-4 h-4" /> {t('settings.restoreBtn')}
+              </button>
+            </div>
           </div>
         </div>
 
