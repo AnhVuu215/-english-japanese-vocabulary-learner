@@ -699,7 +699,10 @@ export default function DeckView({
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                         <div>
-                          <p className="font-bold text-slate-900 text-sm">{word.word}</p>
+                          <p lang={deck.language === "japanese" ? "ja" : "en"} className="font-bold text-slate-900 text-sm">
+                            {word.word}
+                            {word.level && <span className="ml-2 align-middle text-[9px] font-black tracking-wider text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">{word.level}</span>}
+                          </p>
                           <p className="text-[10px] text-slate-400 font-medium">{word.pronunciation || "N/A"}</p>
                         </div>
                       </div>
@@ -882,7 +885,10 @@ export default function DeckView({
                       </div>
                       <div className="space-y-0.5">
                         <div className="flex items-baseline space-x-2">
-                          <h4 className="font-black text-slate-800 text-base">{word.word}</h4>
+                          <h4 lang={deck.language === "japanese" ? "ja" : "en"} className="font-black text-slate-800 text-base">{word.word}</h4>
+                          {word.level && (
+                            <span className="text-[9px] font-black tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">{word.level}</span>
+                          )}
                           <span className="text-[9px] font-black uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
                             {word.partOfSpeech}
                           </span>

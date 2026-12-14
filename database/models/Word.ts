@@ -20,6 +20,7 @@ export interface IWord extends Document {
   isFavorite: boolean;
   imageUrl?: string;
   firstReviewedAt?: Date;
+  level?: string;
 }
 
 const WordSchema: Schema = new Schema({
@@ -39,6 +40,8 @@ const WordSchema: Schema = new Schema({
   status: { type: String, enum: ['new', 'learning', 'familiar', 'mastered'], default: 'new' },
   createdAt: { type: Date, default: Date.now },
   isFavorite: { type: Boolean, default: false },
+  // Difficulty label from AI import: CEFR (A1–C2) or JLPT (N5–N1).
+  level: { type: String, default: '' },
   // Set on the first review; used to cap how many new words are introduced per day.
   firstReviewedAt: { type: Date },
   imageUrl: {

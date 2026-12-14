@@ -356,8 +356,8 @@ export default function App() {
       case "settings":
         return <Settings settings={settings} onSaveSettings={handleSaveSettings} />;
       case "smart-import":
-        return <SmartImport onCreateDeckWithWords={async (name, words, source) => {
-          const newDeck = await handleCreateDeck(name, "Generated via Smart Import", "english", words);
+        return <SmartImport onCreateDeckWithWords={async (name, words, language, source) => {
+          const newDeck = await handleCreateDeck(name, "Generated via Smart Import", language, words);
           if (newDeck && source) {
              const res = await fetch('/api/resources', {
                method: 'POST',

@@ -30,13 +30,14 @@ router.post("/api/decks", validateBody(schemas.createDeck), async (req, res) => 
         .filter((c: any) => (c.term || c.word) && c.definition)
         .map((c: any) => ({
           deckId: savedDeck._id,
-          language: c.language || language || "english",
+          language: savedDeck.language, // AI output may carry "English"/"ja" etc.; the deck decides
           word: c.term || c.word,
           definition: c.definition,
           pronunciation: c.pronunciation || "",
           partOfSpeech: c.partOfSpeech || "Từ vựng",
           sampleSentence: c.sampleSentence || "",
           sampleSentenceTranslation: c.sampleSentenceTranslation || "",
+          level: typeof c.level === "string" ? c.level.slice(0, 20) : "",
           interval: 1,
           repetitions: 0,
           easeFactor: 2.5,

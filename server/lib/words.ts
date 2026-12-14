@@ -3,7 +3,7 @@ import type { Rating } from "../../utils/srs";
 // Fields a client may set on a word. SRS state is only changed by /api/study-results.
 const EDITABLE_WORD_FIELDS = [
   "word", "pronunciation", "definition", "partOfSpeech", "sampleSentence",
-  "sampleSentenceTranslation", "isFavorite", "imageUrl", "synonyms", "antonyms",
+  "sampleSentenceTranslation", "isFavorite", "imageUrl", "synonyms", "antonyms", "level",
 ] as const;
 
 export function pickWordFields(body: any): Record<string, unknown> {

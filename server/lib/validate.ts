@@ -37,6 +37,11 @@ const studyPlan = z.object({
   seriesId: z.string().max(50).optional(),
 });
 
+const extractOptions = {
+  language: language.default("english"),
+  maxWords: z.number().int().min(3).max(30).default(10),
+};
+
 export const wordFields = z.object({
   word: text(200).min(1),
   definition: text(2000).min(1),
@@ -48,6 +53,7 @@ export const wordFields = z.object({
   imageUrl: z.string().url().max(2000).or(z.literal("")).optional(),
   synonyms: z.array(text(200)).max(20).optional(),
   antonyms: z.array(text(200)).max(20).optional(),
+  level: text(20).optional(),
 });
 
 export const schemas = {
@@ -103,8 +109,9 @@ export const schemas = {
     language: language.optional(),
   }),
 
-  smartImportUrl: z.object({ url: z.string().url().max(2000) }),
+  smartImportUrl: z.object({ url: z.string().url().max(2000), ...extractOptions }),
   smartImportFile: z.object({
+    ...extractOptions,
     mimeType: z.string().regex(/^(image\/[\w.+-]+|application\/pdf)$/, "Chỉ hỗ trợ PDF hoặc ảnh"),
     data: z.string().min(1).max(20 * 1024 * 1024 * 1.4), // base64 of ≤ ~20 MB
   }),

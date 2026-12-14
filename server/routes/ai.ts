@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { ai } from "../lib/ai";
 import { fetchPublicText, UnsafeUrlError } from "../lib/security";
+import { extractVocabulary, buildExtractionPrompt, describeAiError } from "../lib/extract";
 import { Type } from "@google/genai";
 
 import { validateBody, schemas } from "../lib/validate";
@@ -311,131 +312,49 @@ Hãy trả lời các câu hỏi của người dùng một cách thân thiện,
 });
 
 router.post("/api/ai/smart-import/url", validateBody(schemas.smartImportUrl), async (req, res) => {
+  const { url, language, maxWords } = req.body;
+  let html: string;
   try {
-    const { url } = req.body;
-    let html: string;
-    try {
-      html = await fetchPublicText(url);
-    } catch (err: any) {
-      const status = err instanceof UnsafeUrlError ? 400 : 502;
-      return res.status(status).json({ error: err.message || "Không tải được trang" });
-    }
-    // Send readable text rather than markup, so the 25k-char budget holds actual content.
-    const htmlText = html
-      .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    html = await fetchPublicText(url);
+  } catch (err: any) {
+    const status = err instanceof UnsafeUrlError ? 400 : 502;
+    return res.status(status).json({ error: err.message || "Không tải được trang" });
+  }
 
-    const prompt = `Extract 5 to 10 important, advanced vocabulary words or phrases from the following webpage content.
-For each word, provide:
-- The word itself
-- Part of speech
-- A detailed definition TRANSLATED into Vietnamese.
-- A practical context/example sentence from the text (or generate one) TRANSLATED into Vietnamese.
+  // Send readable text rather than markup, so the character budget holds actual content.
+  const pageText = html
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 25000);
+  if (!pageText) return res.status(422).json({ error: "Trang không có nội dung văn bản để trích xuất" });
 
-Return strictly in JSON format matching the schema. Ignore HTML tags.
-Page text:
-${htmlText.substring(0, 25000)}
-`;
-
-    const aiRes = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
-      contents: prompt,
-      config: { 
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            words: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  word: { type: Type.STRING },
-                  partOfSpeech: { type: Type.STRING },
-                  definition: { type: Type.STRING },
-                  context: { type: Type.STRING },
-                  language: { type: Type.STRING }
-                },
-                required: ["word", "partOfSpeech", "definition", "context", "language"]
-              }
-            }
-          },
-          required: ["words"]
-        }
-      }
-    });
-
-    const textResponse = aiRes.text;
-    if (!textResponse) throw new Error("No response from Gemini");
-    res.json(JSON.parse(textResponse));
+  try {
+    const words = await extractVocabulary(
+      [{ text: buildExtractionPrompt(language, maxWords, "page") }, { text: `PAGE TEXT:\n${pageText}` }],
+      language
+    );
+    res.json({ words, language });
   } catch (error: any) {
     console.error("Smart Import URL Error:", error);
-    if (error.message && error.message.includes("429")) {
-      return res.status(429).json({ error: "Đã vượt quá giới hạn AI miễn phí của Google (20 lần/phút). Vui lòng đợi khoảng 30 giây rồi thử lại!" });
-    }
-    res.status(500).json({ error: "Lỗi trích xuất: " + error.message });
+    const { status, message } = describeAiError(error);
+    res.status(status).json({ error: message });
   }
 });
 
 router.post("/api/ai/smart-import/file", validateBody(schemas.smartImportFile), async (req, res) => {
+  const { mimeType, data, language, maxWords } = req.body;
   try {
-    const { mimeType, data } = req.body;
-    if (!mimeType || !data) {
-      res.status(400).json({ error: "Missing mimeType or data" });
-      return;
-    }
-
-    const prompt = `Analyze this document/image. Extract 5 to 10 important, advanced vocabulary words or phrases from it.
-For each word, provide:
-- The word itself
-- Part of speech
-- A detailed definition TRANSLATED into Vietnamese.
-- A practical context/example sentence from the document (or generate one) TRANSLATED into Vietnamese.
-
-Return strictly in JSON format matching the schema.`;
-
-    const aiRes = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
-      contents: [
-        { inlineData: { mimeType, data } },
-        { text: prompt }
-      ],
-      config: { 
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            words: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  word: { type: Type.STRING },
-                  partOfSpeech: { type: Type.STRING },
-                  definition: { type: Type.STRING },
-                  context: { type: Type.STRING },
-                  language: { type: Type.STRING }
-                },
-                required: ["word", "partOfSpeech", "definition", "context", "language"]
-              }
-            }
-          },
-          required: ["words"]
-        }
-      }
-    });
-
-    const textResponse = aiRes.text;
-    if (!textResponse) throw new Error("No response from Gemini");
-    res.json(JSON.parse(textResponse));
+    const words = await extractVocabulary(
+      [{ inlineData: { mimeType, data } }, { text: buildExtractionPrompt(language, maxWords, "file") }],
+      language
+    );
+    res.json({ words, language });
   } catch (error: any) {
     console.error("Smart Import File Error:", error);
-    if (error.message && error.message.includes("429")) {
-      return res.status(429).json({ error: "Đã vượt quá giới hạn AI miễn phí của Google (20 lần/phút). Vui lòng đợi khoảng 30 giây rồi thử lại!" });
-    }
-    res.status(500).json({ error: "Lỗi xử lý file: " + error.message });
+    const { status, message } = describeAiError(error);
+    res.status(status).json({ error: message });
   }
 });
 

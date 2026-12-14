@@ -23,6 +23,7 @@ export interface Word {
   synonyms?: string[];
   antonyms?: string[];
   firstReviewedAt?: string;
+  level?: string;
 }
 
 export interface Deck {

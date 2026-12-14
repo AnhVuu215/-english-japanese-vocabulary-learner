@@ -1,21 +1,44 @@
 import React, { useState, useRef } from "react";
 import { UploadCloud, Link as LinkIcon, Lightbulb, ZoomIn, Maximize, BookOpen, Sparkles, Loader2, Check } from "lucide-react";
-import { Word } from "../types";
+import { Word, LanguageType } from "../types";
 
 interface SmartImportProps {
-  onCreateDeckWithWords: (deckName: string, words: Partial<Word>[], source?: { title: string, type: 'pdf' | 'article' | 'image' | 'link', sourceUrl?: string }) => Promise<void>;
+  onCreateDeckWithWords: (deckName: string, words: Partial<Word>[], language: LanguageType, source?: { title: string, type: 'pdf' | 'article' | 'image' | 'link', sourceUrl?: string }) => Promise<void>;
 }
 
 interface ExtractedCandidate {
   word: string;
+  reading: string;
   partOfSpeech: string;
   definition: string;
   context: string;
+  contextTranslation: string;
+  level: string;
   selected: boolean;
 }
 
+const LANGUAGE_OPTIONS: { value: LanguageType; label: string }[] = [
+  { value: "english", label: "English" },
+  { value: "japanese", label: "日本語" },
+];
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  return body?.error || `${fallback} (HTTP ${res.status})`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("Không đọc được file"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps) {
-  const [extractionMode, setExtractionMode] = useState<"auto" | "manual">("auto");
+  const [language, setLanguage] = useState<LanguageType>("english");
+  const [maxWords, setMaxWords] = useState(10);
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [urlInput, setUrlInput] = useState("");
@@ -47,73 +70,80 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
   };
 
   const processFile = async (file: File) => {
-    if (file.size > 25 * 1024 * 1024) {
-      alert("File size exceeds 25MB limit.");
+    if (file.size > 20 * 1024 * 1024) {
+      alert("File vượt quá giới hạn 20MB.");
       return;
     }
-    
+    if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
+      alert("Chỉ hỗ trợ PDF hoặc ảnh.");
+      return;
+    }
+
     setIsLoading(true);
+    setCandidates([]);
+    setUrlInput("");
     setDeckName(`Import: ${file.name}`);
-
     try {
-      // Create preview
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        const base64Str = e.target?.result as string;
-        if (file.type.startsWith('image/')) {
-          setPreviewContent({ type: 'image', data: base64Str });
-        } else {
-          setPreviewContent({ type: 'text', data: "PDF document selected. AI is extracting text..." });
-        }
+      const dataUrl = await readFileAsDataUrl(file);
+      setPreviewContent(file.type.startsWith("image/")
+        ? { type: "image", data: dataUrl }
+        : { type: "text", data: `Đã chọn PDF "${file.name}". AI đang trích xuất từ vựng...` });
 
-        // Send to backend
-        const base64Data = base64Str.split(",")[1]; // remove data:mime/type;base64,
-        const res = await fetch("/api/ai/smart-import/file", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mimeType: file.type, data: base64Data })
-        });
-
-        if (!res.ok) throw new Error("Failed to process file");
-        const data = await res.json();
-        
-        if (data.words && Array.isArray(data.words)) {
-          setCandidates(data.words.map((w: any) => ({ ...w, selected: true })));
-        }
-      };
-      reader.readAsDataURL(file);
+      const res = await fetch("/api/ai/smart-import/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mimeType: file.type, data: dataUrl.split(",")[1], language, maxWords })
+      });
+      if (!res.ok) throw new Error(await readErrorMessage(res, "Không xử lý được file"));
+      const data = await res.json();
+      applyResults(data.words, `Đã trích xuất ${data.words?.length ?? 0} từ từ "${file.name}".`);
     } catch (err: any) {
       console.error(err);
-      alert("Error: " + err.message);
+      alert(err.message);
     } finally {
       setIsLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
-  const handleUrlFetch = async () => {
-    if (!urlInput.trim()) return;
-    setIsLoading(true);
-    setDeckName(`Import: ${new URL(urlInput).hostname}`);
-    setPreviewContent({ type: 'text', data: `Fetching content from ${urlInput}...` });
+  // Shows extracted words; keeps an image preview in place, otherwise shows a status line.
+  const applyResults = (words: any[] | undefined, message: string) => {
+    const list = Array.isArray(words) ? words : [];
+    setCandidates(list.map((w: any) => ({ ...w, selected: true })));
+    const status = list.length > 0
+      ? message
+      : `Không tìm thấy từ vựng ${language === "japanese" ? "tiếng Nhật" : "tiếng Anh"} nào. Bạn đã chọn đúng ngôn ngữ của tài liệu chưa?`;
+    setPreviewContent(prev => (prev.type === "image" ? prev : { type: "text", data: status }));
+    if (list.length === 0) alert(status);
+  };
 
+  const handleUrlFetch = async () => {
+    const url = urlInput.trim();
+    if (!url) return;
+    let hostname: string;
+    try {
+      hostname = new URL(url).hostname;
+    } catch {
+      alert("URL không hợp lệ. Hãy dán đầy đủ, ví dụ https://...");
+      return;
+    }
+
+    setIsLoading(true);
+    setCandidates([]);
+    setDeckName(`Import: ${hostname}`);
+    setPreviewContent({ type: "text", data: `Đang tải nội dung từ ${url}...` });
     try {
       const res = await fetch("/api/ai/smart-import/url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: urlInput })
+        body: JSON.stringify({ url, language, maxWords })
       });
-
-      if (!res.ok) throw new Error("Failed to fetch URL");
+      if (!res.ok) throw new Error(await readErrorMessage(res, "Không tải được trang"));
       const data = await res.json();
-      
-      if (data.words && Array.isArray(data.words)) {
-        setCandidates(data.words.map((w: any) => ({ ...w, selected: true })));
-        setPreviewContent({ type: 'text', data: `Successfully extracted ${data.words.length} words from the article.` });
-      }
+      applyResults(data.words, `Đã trích xuất ${data.words?.length ?? 0} từ từ bài viết.`);
     } catch (err: any) {
       console.error(err);
-      alert("Error: " + err.message);
+      alert(err.message);
       setPreviewContent({ type: null, data: "" });
     } finally {
       setIsLoading(false);
@@ -125,12 +155,14 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
   };
 
   const handleCreateDeck = async () => {
-    const selectedWords = candidates.filter(c => c.selected).map(c => ({
+    const selectedWords: Partial<Word>[] = candidates.filter(c => c.selected).map(c => ({
       word: c.word,
+      pronunciation: c.reading,
       partOfSpeech: c.partOfSpeech,
       definition: c.definition,
       sampleSentence: c.context,
-      language: "english" as any
+      sampleSentenceTranslation: c.contextTranslation,
+      level: c.level
     }));
 
     if (selectedWords.length === 0) {
@@ -145,7 +177,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
       else if (urlInput.trim()) sourceType = 'link';
       else if (deckName.toLowerCase().includes('.pdf')) sourceType = 'pdf';
 
-      await onCreateDeckWithWords(deckName, selectedWords, {
+      await onCreateDeckWithWords(deckName, selectedWords, language, {
         title: deckName,
         type: sourceType,
         sourceUrl: urlInput.trim() || undefined
@@ -175,20 +207,33 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
           </p>
         </div>
         
-        {/* Extraction Mode Toggle */}
-        <div className="bg-slate-200/50 p-1 rounded-xl flex items-center shadow-inner">
-          <button 
-            onClick={() => setExtractionMode("auto")}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 ${extractionMode === "auto" ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
-          >
-            Automatic Extraction
-          </button>
-          <button 
-            onClick={() => setExtractionMode("manual")}
-            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 ${extractionMode === "manual" ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
-          >
-            Manual Selection
-          </button>
+        {/* Source language + how many words to extract */}
+        <div className="flex items-center gap-3">
+          <div className="bg-slate-200/50 p-1 rounded-xl flex items-center shadow-inner" role="radiogroup" aria-label="Ngôn ngữ của tài liệu">
+            {LANGUAGE_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                role="radio"
+                aria-checked={language === opt.value}
+                disabled={isLoading}
+                onClick={() => setLanguage(opt.value)}
+                className={`px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 ${language === opt.value ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm font-bold text-slate-500">
+            Số từ
+            <select
+              value={maxWords}
+              disabled={isLoading}
+              onChange={(e) => setMaxWords(Number(e.target.value))}
+              className="h-10 px-3 bg-white border border-slate-200 rounded-lg text-slate-700 font-bold"
+            >
+              {[5, 10, 20, 30].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
         </div>
       </header>
 
@@ -210,7 +255,7 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
               {isLoading && !urlInput ? <Loader2 className="w-8 h-8 animate-spin" /> : <UploadCloud className="w-8 h-8" />}
             </div>
             <h3 className="text-xl font-black text-slate-800 mb-1">Drop files here</h3>
-            <p className="text-sm font-medium text-slate-500 px-4">PDFs, PNGs, or JPEGs are supported. Maximum file size 25MB.</p>
+            <p className="text-sm font-medium text-slate-500 px-4">PDF hoặc ảnh (PNG, JPEG...), tối đa 20MB.</p>
             <input 
               type="file" 
               accept=".pdf,image/*" 
@@ -335,17 +380,28 @@ export default function SmartImport({ onCreateDeckWithWords }: SmartImportProps)
                         className={`p-4 bg-white border rounded-xl transition-all cursor-pointer group ${candidate.selected ? 'border-indigo-500 ring-1 ring-indigo-500 shadow-sm' : 'border-slate-200 hover:border-indigo-300'}`}
                       >
                         <div className="flex justify-between items-start mb-2">
-                          <span className="font-black text-slate-900 text-base tracking-tight">{candidate.word}</span>
+                          <div>
+                            <span lang={language === "japanese" ? "ja" : "en"} className="font-black text-slate-900 text-base tracking-tight">{candidate.word}</span>
+                            {candidate.reading && <span className="block text-xs font-medium text-slate-500">{candidate.reading}</span>}
+                          </div>
                           <div className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${candidate.selected ? 'bg-indigo-600' : 'bg-slate-100 border border-slate-300'}`}>
                             {candidate.selected && <Check className="w-3 h-3 text-white" />}
                           </div>
                         </div>
-                        <div className="inline-block px-2 py-0.5 bg-indigo-50 text-indigo-600 text-[10px] rounded-md font-black uppercase tracking-widest mb-3">
-                          {candidate.partOfSpeech}
+                        <div className="flex flex-wrap gap-1.5 mb-3">
+                          {candidate.partOfSpeech && (
+                            <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-[10px] rounded-md font-black uppercase tracking-widest">{candidate.partOfSpeech}</span>
+                          )}
+                          {candidate.level && (
+                            <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] rounded-md font-black tracking-widest">{candidate.level}</span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-600 leading-relaxed font-medium mb-2">{candidate.definition}</p>
                         {candidate.context && (
-                          <p className="text-[10px] text-slate-400 italic border-l-2 border-slate-200 pl-2 leading-relaxed">"{candidate.context}"</p>
+                          <div className="border-l-2 border-slate-200 pl-2 space-y-0.5">
+                            <p lang={language === "japanese" ? "ja" : "en"} className="text-[11px] text-slate-500 italic leading-relaxed">"{candidate.context}"</p>
+                            {candidate.contextTranslation && <p className="text-[10px] text-slate-400 leading-relaxed">{candidate.contextTranslation}</p>}
+                          </div>
                         )}
                       </div>
                     ))
