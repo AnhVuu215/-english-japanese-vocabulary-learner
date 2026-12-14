@@ -51,4 +51,4 @@ const WordSchema: Schema = new Schema({
   }
 }, { timestamps: true });
 
-export default mongoose.models.Word || mongoose.model<IWord>('Word', WordSchema);
+export default (mongoose.models.Word as mongoose.Model<IWord>) || mongoose.model<IWord>('Word', WordSchema);

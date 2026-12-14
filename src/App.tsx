@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Deck, Word, LearningStats, StudyLog, UserSettings, Resource } from "./types";
+import { Deck, Word, LearningStats, StudyLog, UserSettings, Resource, DashboardData } from "./types";
 import Layout from "./components/Layout";
 import Dashboard from "./components/Dashboard";
 import Library from "./components/Library";
@@ -47,6 +47,15 @@ export default function App() {
   // For the header progress bar
   const [studyProgress, setStudyProgress] = useState<{ current: number; total: number } | undefined>();
 
+  const fetchStudyLogs = useCallback(async () => {
+    try {
+      const res = await fetch("/api/study-logs");
+      if (res.ok) setStudyLogs(await res.json());
+    } catch (error) {
+      console.error("Error fetching study logs:", error);
+    }
+  }, []);
+
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
@@ -76,6 +85,7 @@ export default function App() {
       }
     };
     fetchInitialData();
+    fetchStudyLogs();
 
     const storedStats = localStorage.getItem("lexisflow_stats");
     if (storedStats) {
@@ -198,6 +208,7 @@ export default function App() {
         const dashData = await dashboardRes.json();
         setDashboardData(dashData);
       }
+      fetchStudyLogs();
     } catch (err: any) {
       alert("Failed to sync study results: " + err.message);
       console.error("Failed to sync study results", err);

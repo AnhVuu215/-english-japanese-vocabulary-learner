@@ -6,9 +6,6 @@ import { createServer as createViteServer } from "vite";
 import connectDB from "./database/db";
 
 // Load environment variables from .env
-import fetch from "node-fetch";
-
-// Load environment variables from .env
 dotenv.config();
 
 // Connect to MongoDB
@@ -37,6 +34,7 @@ import Settings from "./database/models/Settings";
 import ReviewHistory from "./database/models/ReviewHistory";
 import Resource from "./database/models/Resource";
 import Notification from "./database/models/Notification";
+import StudyPlan from "./database/models/StudyPlan";
 import { calculateSrs } from "./utils/srs";
 
 // --- Dictionary API ---
@@ -101,16 +99,16 @@ app.post("/api/decks", async (req, res) => {
     
     if (cards && Array.isArray(cards) && cards.length > 0) {
       const wordsToInsert = cards
-        .filter((c: any) => c.term && c.definition)
+        .filter((c: any) => (c.term || c.word) && c.definition)
         .map((c: any) => ({
           deckId: savedDeck._id,
-          language: language || "english",
-          word: c.term,
+          language: c.language || language || "english",
+          word: c.term || c.word,
           definition: c.definition,
-          pronunciation: "",
-          partOfSpeech: "Từ vựng",
-          sampleSentence: "",
-          sampleSentenceTranslation: "",
+          pronunciation: c.pronunciation || "",
+          partOfSpeech: c.partOfSpeech || "Từ vựng",
+          sampleSentence: c.sampleSentence || "",
+          sampleSentenceTranslation: c.sampleSentenceTranslation || "",
           interval: 1,
           repetitions: 0,
           easeFactor: 2.5,
@@ -594,7 +592,7 @@ app.get("/api/stats/heatmap", async (req, res) => {
       } 
     }).lean();
     
-    const heatmapLogMap = new Map(heatmapLogs.map((l: any) => [l.date, l.totalReviews]));
+    const heatmapLogMap = new Map<string, number>(heatmapLogs.map((l: any) => [l.date, l.totalReviews]));
     const today = new Date();
     today.setHours(0,0,0,0);
 
@@ -914,7 +912,7 @@ You must return a JSON array containing objects with the following exact keys:
       }
     });
 
-    const textResponse = response.text();
+    const textResponse = response.text;
     if (!textResponse) {
       throw new Error("No text response from Gemini");
     }
@@ -1138,9 +1136,13 @@ app.post("/api/ai/smart-import/url", async (req, res) => {
     const htmlText = await response.text();
 
     const prompt = `Extract 5 to 10 important, advanced vocabulary words or phrases from the following webpage content.
-Return strictly in JSON format matching this schema:
-{ "words": [ { "word": "string", "partOfSpeech": "string", "definition": "string in Vietnamese", "context": "string", "language": "english" } ] }
-Ignore HTML tags and focus on the text content.
+For each word, provide:
+- The word itself
+- Part of speech
+- A detailed definition TRANSLATED into Vietnamese.
+- A practical context/example sentence from the text (or generate one) TRANSLATED into Vietnamese.
+
+Return strictly in JSON format matching the schema. Ignore HTML tags.
 HTML content:
 ${htmlText.substring(0, 25000)}
 `;
@@ -1148,7 +1150,29 @@ ${htmlText.substring(0, 25000)}
     const aiRes = await ai.models.generateContent({
       model: "gemini-3.5-flash",
       contents: prompt,
-      config: { responseMimeType: "application/json" }
+      config: { 
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            words: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  word: { type: Type.STRING },
+                  partOfSpeech: { type: Type.STRING },
+                  definition: { type: Type.STRING },
+                  context: { type: Type.STRING },
+                  language: { type: Type.STRING }
+                },
+                required: ["word", "partOfSpeech", "definition", "context", "language"]
+              }
+            }
+          },
+          required: ["words"]
+        }
+      }
     });
 
     const textResponse = aiRes.text;
@@ -1156,7 +1180,10 @@ ${htmlText.substring(0, 25000)}
     res.json(JSON.parse(textResponse));
   } catch (error: any) {
     console.error("Smart Import URL Error:", error);
-    res.status(500).json({ error: error.message });
+    if (error.message && error.message.includes("429")) {
+      return res.status(429).json({ error: "Đã vượt quá giới hạn AI miễn phí của Google (20 lần/phút). Vui lòng đợi khoảng 30 giây rồi thử lại!" });
+    }
+    res.status(500).json({ error: "Lỗi trích xuất: " + error.message });
   }
 });
 
@@ -1169,8 +1196,13 @@ app.post("/api/ai/smart-import/file", express.json({limit: '50mb'}), async (req,
     }
 
     const prompt = `Analyze this document/image. Extract 5 to 10 important, advanced vocabulary words or phrases from it.
-Return strictly in JSON format matching this schema:
-{ "words": [ { "word": "string", "partOfSpeech": "string", "definition": "string in Vietnamese", "context": "string", "language": "english" } ] }`;
+For each word, provide:
+- The word itself
+- Part of speech
+- A detailed definition TRANSLATED into Vietnamese.
+- A practical context/example sentence from the document (or generate one) TRANSLATED into Vietnamese.
+
+Return strictly in JSON format matching the schema.`;
 
     const aiRes = await ai.models.generateContent({
       model: "gemini-3.5-flash",
@@ -1178,7 +1210,29 @@ Return strictly in JSON format matching this schema:
         { inlineData: { mimeType, data } },
         { text: prompt }
       ],
-      config: { responseMimeType: "application/json" }
+      config: { 
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            words: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  word: { type: Type.STRING },
+                  partOfSpeech: { type: Type.STRING },
+                  definition: { type: Type.STRING },
+                  context: { type: Type.STRING },
+                  language: { type: Type.STRING }
+                },
+                required: ["word", "partOfSpeech", "definition", "context", "language"]
+              }
+            }
+          },
+          required: ["words"]
+        }
+      }
     });
 
     const textResponse = aiRes.text;
@@ -1186,7 +1240,10 @@ Return strictly in JSON format matching this schema:
     res.json(JSON.parse(textResponse));
   } catch (error: any) {
     console.error("Smart Import File Error:", error);
-    res.status(500).json({ error: error.message });
+    if (error.message && error.message.includes("429")) {
+      return res.status(429).json({ error: "Đã vượt quá giới hạn AI miễn phí của Google (20 lần/phút). Vui lòng đợi khoảng 30 giây rồi thử lại!" });
+    }
+    res.status(500).json({ error: "Lỗi xử lý file: " + error.message });
   }
 });
 

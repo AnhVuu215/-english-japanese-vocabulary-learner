@@ -20,4 +20,4 @@ const ResourceSchema: Schema = new Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
-export default mongoose.models.Resource || mongoose.model<IResource>('Resource', ResourceSchema);
+export default (mongoose.models.Resource as mongoose.Model<IResource>) || mongoose.model<IResource>('Resource', ResourceSchema);

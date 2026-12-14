@@ -8,4 +8,6 @@ const notificationSchema = new mongoose.Schema({
   metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
 }, { timestamps: true });
 
-export default mongoose.models.Notification || mongoose.model("Notification", notificationSchema);
+export type NotificationDoc = mongoose.InferSchemaType<typeof notificationSchema>;
+
+export default (mongoose.models.Notification as mongoose.Model<NotificationDoc>) || mongoose.model<NotificationDoc>("Notification", notificationSchema);

@@ -16,4 +16,4 @@ const ReviewHistorySchema: Schema = new Schema({
   timeTakenMs: { type: Number, required: true },
 });
 
-export default mongoose.models.ReviewHistory || mongoose.model<IReviewHistory>("ReviewHistory", ReviewHistorySchema);
+export default (mongoose.models.ReviewHistory as mongoose.Model<IReviewHistory>) || mongoose.model<IReviewHistory>("ReviewHistory", ReviewHistorySchema);

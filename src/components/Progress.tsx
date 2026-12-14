@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Flame, AlertTriangle, Sparkles, X } from "lucide-react";
+import { Flame, AlertTriangle, Sparkles, X, Clock } from "lucide-react";
 import { LearningStats, Word, StudyLog } from "../types";
 
 interface ProgressProps {

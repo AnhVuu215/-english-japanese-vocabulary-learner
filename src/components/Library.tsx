@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, SlidersHorizontal, FileText, Newspaper, Image as ImageIcon, Link2, MoreVertical, Calendar, Languages, BookOpen, UploadCloud, ArrowRight, Lightbulb } from "lucide-react";
+import { Search, SlidersHorizontal, FileText, Newspaper, Image as ImageIcon, Link2, MoreVertical, Calendar, Languages, BookOpen, UploadCloud } from "lucide-react";
 import { Resource } from "../types";
 
 interface LibraryProps {
@@ -136,44 +136,12 @@ export default function Library({ resources, onUploadClick }: LibraryProps) {
         <div className="flex flex-col items-center justify-center py-20 text-slate-400">
           <FileText className="w-16 h-16 mb-4 opacity-50" />
           <p className="text-lg font-bold">No resources found.</p>
+          <button onClick={onUploadClick} className="mt-6 px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 active:scale-95 transition-all shadow-md">
+            <UploadCloud className="w-4 h-4" />
+            Smart Import
+          </button>
         </div>
       )}
-
-      {/* Empty State / Add New Card */}
-      <section className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 p-10 flex flex-col items-center justify-center text-center">
-          <div className="w-16 h-16 bg-white shadow-xs rounded-full flex items-center justify-center text-slate-400 mb-6">
-            <UploadCloud className="w-8 h-8" />
-          </div>
-          <h4 className="text-xl font-bold text-slate-900 mb-2">Drop new resources here</h4>
-          <p className="text-sm text-slate-500 mb-8 max-w-sm">Upload PDFs, images of text, or paste article links to start extracting vocabulary automatically.</p>
-          <div className="flex gap-4">
-            <button onClick={onUploadClick} className="px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 active:scale-95 transition-all shadow-md">
-              <UploadCloud className="w-4 h-4" />
-              Upload Files
-            </button>
-            <button onClick={onUploadClick} className="px-6 py-3 border border-indigo-600 text-indigo-600 rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-50 transition-colors">
-              <Link2 className="w-4 h-4" />
-              Paste Link
-            </button>
-          </div>
-        </div>
-
-        {/* Smart Import Section Temporarily Disabled */}
-        {/* <div className="bg-indigo-600 text-white rounded-2xl p-8 relative overflow-hidden shadow-xl flex flex-col justify-between group">
-          <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-2xl group-hover:bg-white/20 transition-all duration-500"></div>
-          <div>
-            <Lightbulb className="w-10 h-10 mb-6 text-indigo-200" />
-            <h4 className="text-xl font-bold mb-3 leading-tight">Pro Tip: Use Optical Character Recognition</h4>
-            <p className="text-sm opacity-90 leading-relaxed">Upload photos of restaurant menus or physical books. Our AI extracts words directly from images for your decks.</p>
-          </div>
-          <button onClick={onUploadClick} className="mt-8 font-bold flex items-center gap-2 hover:translate-x-1 transition-transform text-sm text-indigo-100 hover:text-white">
-            Try Smart Import
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div> */}
-      </section>
-
     </div>
   );
 }

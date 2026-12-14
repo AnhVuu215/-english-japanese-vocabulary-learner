@@ -16,4 +16,4 @@ const DeckSchema: Schema = new Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
-export default mongoose.models.Deck || mongoose.model<IDeck>('Deck', DeckSchema);
+export default (mongoose.models.Deck as mongoose.Model<IDeck>) || mongoose.model<IDeck>('Deck', DeckSchema);

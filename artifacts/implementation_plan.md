@@ -25,8 +25,35 @@ Trang Cài đặt hiện tại đang hoạt động mượt mà với tính năn
 - **Hình nền (Background Pattern)**: Thêm tùy chọn các họa tiết mờ đằng sau giao diện để app đỡ trống trải.
 
 ## 2. Hệ thống Âm thanh & Phát âm (Audio & Voice)
-- **Tốc độ đọc (Speech Rate)**: Thanh trượt điều chỉnh tốc độ đọc âm thanh (Chậm 0.5x, Bình thường 1x, Nhanh 1.5x) - rất quan trọng để nghe rõ phát âm tiếng Nhật/Anh.
-- **Hiệu ứng âm thanh (Sound Effects)**: Bật/Tắt tiếng "Ting" khi trả lời đúng, tiếng "Buzz" khi sai, tiếng lật thẻ (Card Flip Sound) tạo cảm giác cực kỳ "cuốn" giống Duolingo.
+- **Tốc độ đọc (Speech Rate)**: Thanh trượt điều chỉnh tốc độ đọc âm thanh (Chậm 0.5x, Bình thường 1x, Nhanh 1.5x) - rất ## Phase 3: Sửa và Hoàn thiện Tính năng Smart Import
+
+Tính năng Import tài liệu hiện tại đang gặp một số lỗi nghiêm trọng ở cả Frontend và Backend khiến luồng hoạt động bị đứt gãy. Mình đã phân tích và tìm ra các điểm nghẽn.
+
+### Vấn đề hiện tại
+1. **Mất kết nối Dữ liệu (Backend)**: Khi Smart Import gửi danh sách từ vựng lên Server để lưu, nó gửi biến tên là `word`, nhưng Server lại chờ một biến tên là `term`. Hậu quả là Server tưởng danh sách từ trống và tạo ra một Deck rỗng.
+2. **Mất thông tin AI trích xuất**: Server hiện tại đang bị "hardcode" (code cứng) một số trường dữ liệu: mặc định lưu loại từ là "Từ vựng" và xóa trắng Câu ví dụ. Điều này làm lãng phí toàn bộ nỗ lực trích xuất của AI.
+3. **Lỗi định dạng ảnh gửi lên AI**: Cú pháp gửi file ảnh/PDF lên Gemini API ở phiên bản mới `@google/genai` cần được cấu trúc lại một chút bằng mảng `parts` để tránh lỗi parse.
+4. **AI trả về sai định dạng JSON**: AI thỉnh thoảng sẽ bị "ngáo" và trả về JSON có bọc Markdown (\`\`\`json) khiến Frontend không đọc được. Cần phải ép `responseSchema` cứng ở phía Backend.
+
+### Đề xuất Giải pháp
+
+#### 1. Sửa API Tạo Deck (Backend)
+- Sửa lại `POST /api/decks` trong `server.ts`.
+- Chấp nhận linh hoạt cả biến `term` (từ Flashcard) và `word` (từ Smart Import).
+- Lưu giữ nguyên các giá trị mà AI đã dày công trích xuất như: `partOfSpeech`, `sampleSentence`, `pronunciation`.
+
+#### 2. Củng cố API AI (Backend)
+- Tại `/api/ai/smart-import/file` và `/api/ai/smart-import/url`, ép toàn bộ qua `responseSchema`.
+- Chỉnh lại cú pháp truyền Ảnh/Tài liệu thành định dạng đa phương tiện chuẩn của `gemini-3.5-flash`:
+```typescript
+contents: [{ role: "user", parts: [{ inlineData: { ... } }, { text: prompt }] }]
+```
+
+#### 3. Cải tiến Frontend (`SmartImport.tsx` và `App.tsx`)
+- Đảm bảo việc ánh xạ các trường (mapping) lúc gọi API được đồng bộ hoàn toàn với Backend.
+
+> [!IMPORTANT]
+> **Câu hỏi mở:** Mình sẽ để AI Tự động dịch các từ và câu ví dụ sang Tiếng Việt trong lúc trích xuất nhé?ts)**: Bật/Tắt tiếng "Ting" khi trả lời đúng, tiếng "Buzz" khi sai, tiếng lật thẻ (Card Flip Sound) tạo cảm giác cực kỳ "cuốn" giống Duolingo.
 
 ## 3. Cơ chế Học tập Thử thách (Study Mechanics)
 - **Giới hạn thời gian (Time Limit)**: Thêm chế độ đếm ngược (Ví dụ: 10 giây/thẻ). Nếu hết giờ mà chưa nhớ ra thì tự động đánh dấu là Quên (Again) tạo cảm giác hồi hộp.

@@ -1,20 +1,37 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# English–Japanese Vocabulary Learner
 
-# Run and deploy your AI Studio app
+Ứng dụng học từ vựng tiếng Anh/tiếng Nhật: flashcard với lặp lại ngắt quãng (SRS), thống kê tiến độ, lịch học, Smart Import (trích từ vựng từ URL/ảnh/PDF) và trợ lý AI (Gemini).
 
-This contains everything you need to run your app locally.
+**Stack:** React 19 + Vite + Tailwind 4 · Express · MongoDB (Mongoose) · Google Gemini (`@google/genai`)
 
-View your app in AI Studio: https://ai.studio/apps/2d8c31d0-9fcc-4b49-a16e-e7e8d73e4ed2
+## Chạy local
 
-## Run Locally
+**Yêu cầu:** Node.js 20+, MongoDB đang chạy (mặc định `mongodb://localhost:27017`).
 
-**Prerequisites:**  Node.js
+1. Cài dependency: `npm install`
+2. Tạo file `.env` từ `.env.example`, điền:
+   - `GEMINI_API_KEY` — key Gemini (các tính năng AI cần key này)
+   - `MONGO_URI` — chuỗi kết nối MongoDB
+3. (Tuỳ chọn) Nạp bộ 3000 từ tiếng Anh thông dụng: `npm run seed`
+4. Chạy dev: `npm run dev` → http://localhost:3000
 
+## Scripts
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+| Lệnh | Mô tả |
+|---|---|
+| `npm run dev` | Server Express + Vite middleware (watch) |
+| `npm run build` | Build frontend vào `dist/` và bundle server thành `dist/server.cjs` |
+| `npm start` | Chạy bản build |
+| `npm run lint` | Kiểm tra kiểu (`tsc --noEmit`) |
+| `npm run seed` | Nạp deck 3000 từ tiếng Anh |
+
+## Cấu trúc
+
+```
+server.ts            API Express (decks, words, study, stats, settings, AI)
+database/            Kết nối MongoDB và các model Mongoose
+utils/srs.ts         Thuật toán lặp lại ngắt quãng (SM-2 biến thể)
+src/                 Frontend React (App.tsx + components/)
+seed_words.ts        Script nạp dữ liệu mẫu
+artifacts/           Ghi chú kế hoạch tính năng
+```

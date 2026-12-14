@@ -12,4 +12,4 @@ const StudyLogSchema: Schema = new Schema({
   correctReviews: { type: Number, default: 0 },
 });
 
-export default mongoose.models.StudyLog || mongoose.model<IStudyLog>("StudyLog", StudyLogSchema);
+export default (mongoose.models.StudyLog as mongoose.Model<IStudyLog>) || mongoose.model<IStudyLog>("StudyLog", StudyLogSchema);

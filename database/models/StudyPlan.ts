@@ -15,4 +15,6 @@ const studyPlanSchema = new mongoose.Schema({
   seriesId: { type: String, default: "" }
 }, { timestamps: true });
 
-export default mongoose.models.StudyPlan || mongoose.model("StudyPlan", studyPlanSchema);
+export type StudyPlanDoc = mongoose.InferSchemaType<typeof studyPlanSchema>;
+
+export default (mongoose.models.StudyPlan as mongoose.Model<StudyPlanDoc>) || mongoose.model<StudyPlanDoc>("StudyPlan", studyPlanSchema);

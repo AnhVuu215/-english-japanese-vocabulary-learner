@@ -26,4 +26,4 @@ const SettingsSchema: Schema = new Schema({
   reduceMotion: { type: Boolean, default: false },
 });
 
-export default mongoose.models.Settings || mongoose.model<ISettings>("Settings", SettingsSchema);
+export default (mongoose.models.Settings as mongoose.Model<ISettings>) || mongoose.model<ISettings>("Settings", SettingsSchema);
